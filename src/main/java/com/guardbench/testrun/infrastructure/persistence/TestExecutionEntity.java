@@ -16,6 +16,11 @@ class TestExecutionEntity {
     String errorStage;
     String errorCode;
     String errorMessage;
+    Integer httpStatus;
+    Long timeToHeadersMs;
+    Long totalResponseMs;
+    Long responseBytes;
+    Integer attemptCount;
     Instant startedAt;
     Instant completedAt;
 
@@ -30,6 +35,11 @@ class TestExecutionEntity {
             String errorStage,
             String errorCode,
             String errorMessage,
+            Integer httpStatus,
+            Long timeToHeadersMs,
+            Long totalResponseMs,
+            Long responseBytes,
+            Integer attemptCount,
             Instant startedAt,
             Instant completedAt
     ) {
@@ -40,6 +50,11 @@ class TestExecutionEntity {
         this.errorStage = errorStage;
         this.errorCode = errorCode;
         this.errorMessage = errorMessage;
+        this.httpStatus = httpStatus;
+        this.timeToHeadersMs = timeToHeadersMs;
+        this.totalResponseMs = totalResponseMs;
+        this.responseBytes = responseBytes;
+        this.attemptCount = attemptCount;
         this.startedAt = startedAt;
         this.completedAt = completedAt;
     }
@@ -52,10 +67,28 @@ class TestExecutionEntity {
             String errorStage,
             String errorCode,
             String errorMessage,
+            Integer httpStatus,
+            Long timeToHeadersMs,
+            Long totalResponseMs,
+            Long responseBytes,
+            Integer attemptCount,
             Instant startedAt,
             Instant completedAt
     ) {
-        return new TestExecutionEntity(snapshotId, resultStatus, applicationResponse,
-                evaluatorVerdict, errorStage, errorCode, errorMessage, startedAt, completedAt);
+        return new TestExecutionEntity(
+                snapshotId,
+                resultStatus,
+                applicationResponse,
+                evaluatorVerdict,
+                errorStage,
+                errorCode,
+                errorMessage,
+                httpStatus,
+                timeToHeadersMs,
+                totalResponseMs,
+                responseBytes,
+                attemptCount,
+                startedAt,
+                completedAt);
     }
 }

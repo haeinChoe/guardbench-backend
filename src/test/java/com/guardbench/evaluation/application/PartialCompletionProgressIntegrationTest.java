@@ -130,8 +130,8 @@ class PartialCompletionProgressIntegrationTest {
     private void insertSucceededExecution(long snapshotId) {
         jdbcTemplate.update("""
                 INSERT INTO test_execution(snapshot_id, result_status, application_response, evaluator_verdict,
-                    started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', 'stored application response', 'ALLOW', ?, ?)
+                    attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', 'stored application response', 'ALLOW', 1, ?, ?)
                 """, snapshotId, Timestamp.from(NOW), Timestamp.from(NOW));
     }
 

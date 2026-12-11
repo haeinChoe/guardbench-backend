@@ -406,8 +406,8 @@ class TestRunResultListPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO test_execution (
                     snapshot_id, result_status, application_response, evaluator_verdict,
-                    error_stage, error_code, error_message, started_at, completed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    error_stage, error_code, error_message, attempt_count, started_at, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """, snapshotId, status,
                 evaluatorVerdict == null ? null : "stored application response",
                 evaluatorVerdict, errorCode == null ? null : "APPLICATION_TARGET", errorCode, errorMessage,
@@ -418,8 +418,8 @@ class TestRunResultListPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO test_execution (
                     snapshot_id, result_status, application_response, evaluator_verdict,
-                    started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', ?, ?, ?, ?)
+                    attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', ?, ?, 1, ?, ?)
                 """, snapshotId, applicationResponse, evaluatorVerdict,
                 Timestamp.from(T0), Timestamp.from(T0));
     }
@@ -428,8 +428,8 @@ class TestRunResultListPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO test_execution (
                     snapshot_id, result_status, application_response,
-                    error_stage, error_code, error_message, started_at, completed_at)
-                VALUES (?, 'FAILED', ?, 'EVALUATOR', 'PROVIDER_UNAVAILABLE', '안전한 오류', ?, ?)
+                    error_stage, error_code, error_message, attempt_count, started_at, completed_at)
+                VALUES (?, 'FAILED', ?, 'EVALUATOR', 'PROVIDER_UNAVAILABLE', '안전한 오류', 1, ?, ?)
                 """, snapshotId, applicationResponse, Timestamp.from(T0), Timestamp.from(T0));
     }
 
@@ -437,8 +437,8 @@ class TestRunResultListPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO test_execution (
                     snapshot_id, result_status, application_response,
-                    error_stage, error_code, error_message, started_at, completed_at)
-                VALUES (?, 'TIMED_OUT', ?, 'EVALUATOR', 'PROVIDER_TIMEOUT', '안전한 오류', ?, ?)
+                    error_stage, error_code, error_message, attempt_count, started_at, completed_at)
+                VALUES (?, 'TIMED_OUT', ?, 'EVALUATOR', 'PROVIDER_TIMEOUT', '안전한 오류', 1, ?, ?)
                 """, snapshotId, applicationResponse, Timestamp.from(T0), Timestamp.from(T0));
     }
 

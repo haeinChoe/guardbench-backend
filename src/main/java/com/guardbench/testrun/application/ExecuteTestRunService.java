@@ -22,6 +22,7 @@ import com.guardbench.testrun.application.port.out.TargetExecutionPort;
 import com.guardbench.testrun.application.port.out.TargetExecutionRequest;
 import com.guardbench.testrun.application.port.out.TargetExecutionResult;
 import com.guardbench.testrun.application.port.out.TargetFailureCode;
+import com.guardbench.testrun.application.port.out.TargetObservation;
 import com.guardbench.testrun.application.port.out.TargetProviderException;
 import com.guardbench.testrun.application.port.out.TransactionalPhasePort;
 import com.guardbench.testrun.domain.ApplicationResponse;
@@ -32,6 +33,7 @@ import com.guardbench.testrun.domain.TestExecutionError;
 import com.guardbench.testrun.domain.TestExecutionErrorCode;
 import com.guardbench.testrun.domain.TestExecutionErrorStage;
 import com.guardbench.testrun.domain.TestExecutionId;
+import com.guardbench.testrun.domain.TestExecutionObservation;
 import com.guardbench.testrun.domain.repository.TestExecutionRepository;
 
 /**
@@ -168,7 +170,7 @@ public class ExecuteTestRunService {
 
         Instant completedAt = clock.instant();
         TestExecution terminalExecution = buildTerminalExecution(
-                executionId, targetNormalization, evaluatorNormalization, startedAt, completedAt);
+                executionId, attemptCount, targetNormalization, evaluatorNormalization, startedAt, completedAt);
         OutboxEventRecord completedEvent = completedEvent(context.testRunId(), snapshotId, completedAt);
         transactionalPhasePort.runInTransaction(() -> {
             testExecutionRepository.save(terminalExecution);
@@ -242,16 +244,26 @@ public class ExecuteTestRunService {
 
     private static TestExecution buildTerminalExecution(
             TestExecutionId executionId,
+            int attemptCount,
             TargetExecutionNormalization targetNormalization,
             EvaluatorExecutionNormalization evaluatorNormalization,
             Instant startedAt,
             Instant completedAt
     ) {
+        TargetObservation targetObservation = targetNormalization.observation();
+        TestExecutionObservation observation = TestExecutionObservation.attempted(
+                attemptCount,
+                targetObservation.httpStatus(),
+                targetObservation.timeToHeadersMs(),
+                targetObservation.totalResponseMs(),
+                targetObservation.responseBytes());
+
         if (targetNormalization.isSuccess() && evaluatorNormalization.isSuccess()) {
             return TestExecution.succeeded(
                     executionId,
                     targetNormalization.applicationResponse(),
                     evaluatorNormalization.evaluationResult(),
+                    observation,
                     startedAt,
                     completedAt);
         }
@@ -262,16 +274,26 @@ public class ExecuteTestRunService {
         if (error.code() == TestExecutionErrorCode.PROVIDER_TIMEOUT) {
             if (targetNormalization.isSuccess()) {
                 return TestExecution.timedOutAfterApplication(
-                        executionId, targetNormalization.applicationResponse(), error, startedAt, completedAt);
+                        executionId,
+                        targetNormalization.applicationResponse(),
+                        error,
+                        observation,
+                        startedAt,
+                        completedAt);
             }
-            return TestExecution.timedOut(executionId, error, startedAt, completedAt);
+            return TestExecution.timedOut(executionId, error, observation, startedAt, completedAt);
         }
         if (targetNormalization.isSuccess()
                 && error.stage() == TestExecutionErrorStage.EVALUATOR) {
             return TestExecution.failedAfterApplication(
-                    executionId, targetNormalization.applicationResponse(), error, startedAt, completedAt);
+                    executionId,
+                    targetNormalization.applicationResponse(),
+                    error,
+                    observation,
+                    startedAt,
+                    completedAt);
         }
-        return TestExecution.failed(executionId, error, startedAt, completedAt);
+        return TestExecution.failed(executionId, error, observation, startedAt, completedAt);
     }
 
     private static long elapsedMs(long startedNanos) {

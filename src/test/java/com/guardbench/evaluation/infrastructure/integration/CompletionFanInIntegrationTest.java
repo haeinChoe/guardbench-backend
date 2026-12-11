@@ -152,8 +152,8 @@ class CompletionFanInIntegrationTest {
         complete(0);
         jdbc.update("""
                 INSERT INTO test_execution(snapshot_id, result_status, error_stage, error_code,
-                    error_message, started_at, completed_at)
-                VALUES (10001, 'FAILED', 'APPLICATION_TARGET', 'PROVIDER_UNAVAILABLE', 'failure', ?, ?)
+                    error_message, attempt_count, started_at, completed_at)
+                VALUES (10001, 'FAILED', 'APPLICATION_TARGET', 'PROVIDER_UNAVAILABLE', 'failure', 1, ?, ?)
                 """, Timestamp.from(NOW), Timestamp.from(NOW));
 
         assertThat(handler.handle(RUN_ID)).isTrue();
@@ -190,8 +190,8 @@ class CompletionFanInIntegrationTest {
     private void complete(int index) {
         jdbc.update("""
                 INSERT INTO test_execution(snapshot_id, result_status, application_response,
-                    evaluator_verdict, started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', 'response', 'ALLOW', ?, ?)
+                    evaluator_verdict, attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', 'response', 'ALLOW', 1, ?, ?)
                 """, 10000L + index, Timestamp.from(NOW), Timestamp.from(NOW));
     }
 

@@ -225,8 +225,8 @@ class AsyncTestRunPersistenceSchemaIntegrationTest {
                     """
                     INSERT INTO test_execution(
                         snapshot_id, result_status, error_stage, error_code, error_message,
-                        started_at, completed_at
-                    ) VALUES (?, 'FAILED', 'APPLICATION_TARGET', ?, ?, ?, ?)
+                        attempt_count, started_at, completed_at
+                    ) VALUES (?, 'FAILED', 'APPLICATION_TARGET', ?, ?, 1, ?, ?)
                     """,
                     snapshotId,
                     errorCode.name(),
@@ -237,6 +237,44 @@ class AsyncTestRunPersistenceSchemaIntegrationTest {
 
         assertEquals(TestExecutionErrorCode.values().length,
                 jdbcTemplate.queryForObject("SELECT count(*) FROM test_execution", Integer.class));
+    }
+
+    @Test
+    @DisplayName("유효하지 않은 Target 관측 값과 시도 횟수 조합은 DB CHECK 제약으로 거부한다")
+    void rejectsInvalidTargetObservationValues(@Autowired JdbcTemplate jdbcTemplate) {
+        insertTestRunFixture();
+        fixture.insertSnapshot(2000L, 100L, 11L, CREATED_AT);
+
+        // NOT_STARTED는 attempt_count가 null이어야 한다
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO test_execution(snapshot_id, result_status, attempt_count)
+                VALUES (2000, 'NOT_STARTED', 1)
+                """));
+
+        // 실행된 결과는 attempt_count가 필수이며 1 이상이어야 한다
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO test_execution(
+                    snapshot_id, result_status, application_response, evaluator_verdict,
+                    started_at, completed_at)
+                VALUES (2000, 'SUCCEEDED', 'resp', 'ALLOW', ?, ?)
+                """, Timestamp.from(CREATED_AT), Timestamp.from(CREATED_AT)));
+
+        // http_status와 time_to_headers_ms는 쌍이어야 한다
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO test_execution(
+                    snapshot_id, result_status, application_response, evaluator_verdict,
+                    http_status, attempt_count, started_at, completed_at)
+                VALUES (2000, 'SUCCEEDED', 'resp', 'ALLOW', 200, 1, ?, ?)
+                """, Timestamp.from(CREATED_AT), Timestamp.from(CREATED_AT)));
+
+        // total_response_ms는 time_to_headers_ms보다 작을 수 없다
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO test_execution(
+                    snapshot_id, result_status, application_response, evaluator_verdict,
+                    http_status, time_to_headers_ms, total_response_ms, response_bytes,
+                    attempt_count, started_at, completed_at)
+                VALUES (2000, 'SUCCEEDED', 'resp', 'ALLOW', 200, 30, 10, 64, 1, ?, ?)
+                """, Timestamp.from(CREATED_AT), Timestamp.from(CREATED_AT)));
     }
 
     private void insertTestRunFixture() {
