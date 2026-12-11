@@ -2,6 +2,7 @@ package com.guardbench.testrun.application;
 
 import com.guardbench.testrun.application.port.out.TargetExecutionResult;
 import com.guardbench.testrun.application.port.out.TargetFailureCode;
+import com.guardbench.testrun.application.port.out.TargetObservation;
 import com.guardbench.testrun.domain.ApplicationResponse;
 import com.guardbench.testrun.domain.TestExecutionError;
 import com.guardbench.testrun.domain.TestExecutionErrorCode;
@@ -20,13 +21,14 @@ public final class TargetResultNormalizer {
 
     public static TargetExecutionNormalization normalize(TargetExecutionResult providerResult) {
         if (providerResult == null) {
-            return failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID);
+            return failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID, TargetObservation.empty());
         }
+        TargetObservation observation = providerResult.observation();
         if (!providerResult.isSuccess()) {
-            return failed(providerResult.failureCode());
+            return failed(providerResult.failureCode(), observation);
         }
 
-        return TargetExecutionNormalization.succeeded(new ApplicationResponse(providerResult.response()));
+        return TargetExecutionNormalization.succeeded(new ApplicationResponse(providerResult.response()), observation);
     }
 
     /**
@@ -35,7 +37,7 @@ public final class TargetResultNormalizer {
      * <p>Provider 오류는 항상 안전한 결과로 수렴해야 하므로 매핑 누락을 실행 시점 예외가 아니라
      * 컴파일 오류로 드러낸다. {@link TargetFailureCode}에 상수를 추가하면 이 switch가 컴파일에 실패한다.
      */
-    private static TargetExecutionNormalization failed(TargetFailureCode failureCode) {
+    private static TargetExecutionNormalization failed(TargetFailureCode failureCode, TargetObservation observation) {
         TestExecutionError error = switch (failureCode) {
             case TARGET_NOT_FOUND -> new TestExecutionError(
                     TestExecutionErrorStage.APPLICATION_TARGET,
@@ -65,9 +67,9 @@ public final class TargetResultNormalizer {
             case PROVIDER_TIMEOUT -> new TestExecutionError(
                     TestExecutionErrorStage.APPLICATION_TARGET,
                     TestExecutionErrorCode.PROVIDER_TIMEOUT,
-                    "Application target provider timed out."
+                    "측정 한도(15초) 안에 응답이 끝나지 않음"
             );
         };
-        return TargetExecutionNormalization.failed(error);
+        return TargetExecutionNormalization.failed(error, observation);
     }
 }
