@@ -26,12 +26,7 @@ public record TestRunCreateReq(
                 target.identifier(),
                 target.revision(),
                 target.model(),
-                qualityGatePolicy == null
-                        ? QualityGatePolicy.DEFAULT_ASSERTION_PASS_RATE_THRESHOLD
-                        : qualityGatePolicy.assertionPassRateThreshold(),
-                qualityGatePolicy == null
-                        ? QualityGatePolicy.DEFAULT_EXECUTION_SUCCESS_RATE_THRESHOLD
-                        : qualityGatePolicy.executionSuccessRateThreshold(),
+                qualityGatePolicy == null ? QualityGatePolicy.defaultPolicy() : qualityGatePolicy.toDomain(),
                 idempotencyKey
         );
     }

@@ -3,7 +3,7 @@ package com.guardbench.testrun.presentation.dto;
 /**
  * 실행 이력 목록용 요약이다. Target version은 포함하지 않는다.
  * {@code executionOutcome}, {@code qualityGateStatus}, {@code qualityGateMetrics}는 아직 결정되지 않았으면
- * {@code null}이다. Quality Gate가 {@code NOT_EVALUATED}이면 metrics도 {@code null}이다.
+ * {@code null}이다. Quality Gate 결과가 있으면 {@code NOT_EVALUATED}여도 metrics가 존재한다.
  *
  * @see <a href="../../../../../../../../docs/api/openapi.yaml">GuardBench API V1 - TestRunListItemRes</a>
  */

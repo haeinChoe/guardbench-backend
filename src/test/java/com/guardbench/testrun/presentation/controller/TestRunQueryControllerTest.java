@@ -1,5 +1,7 @@
 package com.guardbench.testrun.presentation.controller;
 
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -8,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -107,8 +110,9 @@ class TestRunQueryControllerTest {
                     901L, 1L, TestRunStatus.FINISHED, 253,
                     new TestRunProgress(253, 100.0), TestRunExecutionOutcome.COMPLETED, "PASS",
                     new QualityGateMetricsView(
-                            new QualityGateMetricView(0.98, 0.9, true),
-                            new QualityGateMetricView(0.94, 0.9, true)),
+                            new QualityGateMetricView(0.98, true, 0.9, true),
+                            new QualityGateMetricView(0.94, true, 0.9, true),
+                            new QualityGateMetricView(1.0, false, null, null)),
                     Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                     Instant.parse("2026-08-24T14:35:00Z"), Instant.parse("2026-08-24T14:35:00Z"));
             when(getTestRunListService.getTestRuns(any()))
@@ -121,12 +125,19 @@ class TestRunQueryControllerTest {
                     .andExpect(jsonPath("$.data.items[0].status").value("FINISHED"))
                     .andExpect(jsonPath("$.data.items[0].progress.percent").value(100.0))
                     .andExpect(jsonPath("$.data.items[0].qualityGateStatus").value("PASS"))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertion.value").value(0.98))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertion.threshold").value(0.9))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertion.passed").value(true))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.execution.value").value(0.94))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.execution.threshold").value(0.9))
-                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.execution.passed").value(true))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertionPassRate.value").value(0.98))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertionPassRate.gating").value(true))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertionPassRate.threshold").value(0.9))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertionPassRate.passed").value(true))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.executionSuccessRate.value").value(0.94))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.responseReceiptRate.value").value(1.0))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.responseReceiptRate.gating").value(false))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.responseReceiptRate.threshold")
+                            .value(nullValue()))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.responseReceiptRate.passed")
+                            .value(nullValue()))
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.assertion").doesNotExist())
+                    .andExpect(jsonPath("$.data.items[0].qualityGateMetrics.execution").doesNotExist())
                     .andExpect(jsonPath("$.data.page.totalElements").value(1));
         }
 
@@ -186,40 +197,59 @@ class TestRunQueryControllerTest {
         }
 
         @Test
-        @DisplayName("평가된 Quality Gate는 기존 비율과 지표별 판정 근거를 함께 반환한다")
+        @DisplayName("평가된 Quality Gate는 세 지표를 값·반영 여부·기준·통과 여부로 반환한다")
         void returnsQualityGateMetricEvidence() throws Exception {
             QualityGateView qualityGate = new QualityGateView(
                     "FAIL",
                     new QualityGateMetricsView(
-                            new QualityGateMetricView(0.92, 0.95, false),
-                            new QualityGateMetricView(1.0, 0.95, true)));
+                            new QualityGateMetricView(null, true, 0.95, null),
+                            new QualityGateMetricView(0.0, true, 0.9, false),
+                            new QualityGateMetricView(0.0, false, null, null)));
             TestRunDetail detail = new TestRunDetail(
                     902L, 1L, TestRunStatus.FINISHED, 100,
-                    new TestRunProgress(100, 100.0), TARGET, TestRunExecutionOutcome.COMPLETED, qualityGate,
+                    new TestRunProgress(100, 100.0), TARGET, TestRunExecutionOutcome.ERROR, qualityGate,
                     Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                     Instant.parse("2026-08-24T14:31:00Z"), Instant.parse("2026-08-24T14:31:00Z"));
             when(getTestRunDetailService.getTestRun(902L)).thenReturn(detail);
 
             mockMvc.perform(get(BASE + "/902"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.qualityGate.status").value("FAIL"))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertionPassRate").value(0.92))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.executionSuccessRate").value(1.0))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertion.value").value(0.92))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertion.threshold").value(0.95))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertion.passed").value(false))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.execution.value").value(1.0))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.execution.threshold").value(0.95))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics.execution.passed").value(true));
+                    .andExpect(content().json("""
+                            {
+                              "data": {
+                                "qualityGate": {
+                                  "status": "FAIL",
+                                  "metrics": {
+                                    "assertionPassRate": {
+                                      "value": null, "gating": true, "threshold": 0.95, "passed": null
+                                    },
+                                    "executionSuccessRate": {
+                                      "value": 0.0, "gating": true, "threshold": 0.9, "passed": false
+                                    },
+                                    "responseReceiptRate": {
+                                      "value": 0.0, "gating": false, "threshold": null, "passed": null
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """))
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.*", hasSize(3)))
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertionPassRate.*", hasSize(4)))
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.assertion").doesNotExist())
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.execution").doesNotExist());
         }
 
         @Test
-        @DisplayName("NOT_EVALUATED Quality Gate는 존재하지 않는 판정 근거를 0으로 반환하지 않는다")
-        void returnsNullMetricsForNotEvaluatedQualityGate() throws Exception {
+        @DisplayName("NOT_EVALUATED Quality Gate도 metrics를 담고 계산할 수 없는 값은 0이 아니라 null이다")
+        void returnsMetricsForNotEvaluatedQualityGate() throws Exception {
             TestRunDetail detail = new TestRunDetail(
                     903L, 1L, TestRunStatus.FINISHED, 1,
                     new TestRunProgress(1, 100.0), TARGET, TestRunExecutionOutcome.ERROR,
-                    new QualityGateView("NOT_EVALUATED", null),
+                    new QualityGateView("NOT_EVALUATED", new QualityGateMetricsView(
+                            new QualityGateMetricView(null, true, 0.95, null),
+                            new QualityGateMetricView(null, true, 0.95, null),
+                            new QualityGateMetricView(null, false, null, null))),
                     Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                     Instant.parse("2026-08-24T14:31:00Z"), Instant.parse("2026-08-24T14:31:00Z"));
             when(getTestRunDetailService.getTestRun(903L)).thenReturn(detail);
@@ -227,7 +257,10 @@ class TestRunQueryControllerTest {
             mockMvc.perform(get(BASE + "/903"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.qualityGate.status").value("NOT_EVALUATED"))
-                    .andExpect(jsonPath("$.data.qualityGate.metrics").doesNotExist());
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.*", hasSize(3)))
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.executionSuccessRate.value")
+                            .value(nullValue()))
+                    .andExpect(jsonPath("$.data.qualityGate.metrics.executionSuccessRate.threshold").value(0.95));
         }
 
         @Test
