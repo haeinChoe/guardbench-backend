@@ -70,7 +70,7 @@ TestRun 결과에 Quality Gate와 별도로 Target 관측 요약을 둔다. 이 
 - 결과 상세(`/test-runs/{id}/results/{snapshotId}`)와 결과 목록 항목에 Snapshot별 관측 값을 추가한다.
 - TestRun 상세에 Target 관측 요약을 추가한다.
 - 정확한 schema는 구현 Issue에서 OpenAPI로 확정한다.
-- `test_execution`에 관측 값 컬럼을 추가하는 새 versioned migration을 만든다. 기존 행은 값을 복원할 수 없으므로 `NULL`로 둔다.
+- `test_execution`에 관측 값 컬럼을 추가하는 새 versioned migration을 만든다. 보존할 기존 데이터가 없으므로(결정권자 확인, 2026-12-12) 기존 행 처리는 설계하지 않는다.
 
 ### 범위 밖
 
