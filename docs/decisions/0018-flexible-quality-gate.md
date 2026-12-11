@@ -37,10 +37,16 @@
 | `executionSuccessRate` (실행 성공률) | Application 응답과 Evaluator 판정이 모두 있는 Snapshot 비율 | 전체 Snapshot |
 | `responseReceiptRate` (응답 수신률, 신규) | Application 응답을 받은 Snapshot 비율 | 전체 Snapshot |
 
-응답 수신으로 세는 것과 세지 않는 것은 다음과 같다.
+응답 수신은 Application 응답이 보존된 Snapshot이다. 실행 결과 상태가 아니라 응답이 있는지로 센다.
 
-- 수신으로 센다: 실행 성공, 그리고 Evaluator 단계에서 실패했지만 Application 응답은 보존된 경우
-- 수신으로 세지 않는다: `APPLICATION_TARGET` 단계 실패, `TIMED_OUT`, `NOT_STARTED`
+| 실행 결과 | 실패 단계 | 응답 수신 |
+| --- | --- | --- |
+| `SUCCEEDED` | 없음 | 예 |
+| `FAILED` | `EVALUATOR` (응답 받은 뒤 판정 실패) | 예 |
+| `TIMED_OUT` | `EVALUATOR` (응답 받은 뒤 판정 시간 초과) | 예 |
+| `FAILED` | `APPLICATION_TARGET` | 아니오 |
+| `TIMED_OUT` | `APPLICATION_TARGET` | 아니오 |
+| `NOT_STARTED` | 없음 | 아니오 |
 
 ### 판정 정책
 
@@ -160,6 +166,6 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
   - 경계값(`value == threshold`)
   - FAIL이 `NOT_EVALUATED`보다 우선하는지
 - 정책 검증 테스트: 반영 0개, 반영인데 기준값 없음, 반영하지 않는데 기준값 있음, 범위 밖 값
-- 응답 수신률 집계 테스트: 실행 결과 상태와 실패 단계별
+- 응답 수신률 집계 테스트: 위 표의 여섯 경우
 - Flyway: fresh DB 전체 적용과 직전 schema에서의 upgrade, 기존 행 backfill 검증
 - API 계약 테스트: 요청·응답 schema, 제거된 필드가 없는지, idempotency fingerprint
