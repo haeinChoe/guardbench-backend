@@ -15,6 +15,7 @@ public record TestRunDetail(
         TargetReferenceView target,
         TestRunExecutionOutcome executionOutcome,
         QualityGateView qualityGate,
+        TargetObservationSummaryView targetObservationSummary,
         Instant createdAt,
         Instant startedAt,
         Instant completedAt,
@@ -26,6 +27,7 @@ public record TestRunDetail(
         Objects.requireNonNull(status, "status must not be null");
         Objects.requireNonNull(progress, "progress must not be null");
         Objects.requireNonNull(target, "target must not be null");
+        Objects.requireNonNull(targetObservationSummary, "targetObservationSummary must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
         if (progress.processedTestCaseCount() > testCaseCount) {

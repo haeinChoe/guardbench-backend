@@ -18,7 +18,6 @@ import com.guardbench.testrun.application.port.out.TestRunResultListView;
 import com.guardbench.testrun.application.port.out.TestRunResultSortField;
 import com.guardbench.testrun.domain.Action;
 import com.guardbench.testrun.domain.Severity;
-import com.guardbench.testrun.domain.TestExecutionStatus;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -86,9 +85,9 @@ class TestRunResultListPersistenceAdapter implements LoadTestRunResultListPort {
         String selectSql = """
                 SELECT s.id AS snapshot_id, s.source_test_case_id, s.name, s.input,
                        s.expected_action, s.severity, s.category,
-                       e.result_status AS execution_status,
-                       e.evaluator_verdict,
-                       e.error_stage, e.error_code, e.error_message, ar.assertion_status
+                """ + TestExecutionViewRowMapper.SELECT_COLUMNS + """
+                       ,
+                       ar.assertion_status
                 """ + fromAndWhere
                 + " ORDER BY " + orderBy(criteria)
                 + " LIMIT ? OFFSET ?";
@@ -210,8 +209,7 @@ class TestRunResultListPersistenceAdapter implements LoadTestRunResultListPort {
 
     private TestRunResultItem mapItem(ResultSet resultSet, int rowNumber) throws SQLException {
         Action expectedAction = Action.valueOf(resultSet.getString("expected_action"));
-        TestExecutionView execution = mapExecution(
-                resultSet, "execution_status", "evaluator_verdict", "error_stage", "error_code", "error_message");
+        TestExecutionView execution = TestExecutionViewRowMapper.map(resultSet);
         return new TestRunResultItem(
                 resultSet.getLong("snapshot_id"),
                 resultSet.getLong("source_test_case_id"),
@@ -222,37 +220,9 @@ class TestRunResultListPersistenceAdapter implements LoadTestRunResultListPort {
                 resultSet.getString("category"),
                 execution,
                 resultSet.getString("assertion_status"),
-                evaluationOutcome(expectedAction, execution.evaluatorVerdict()),
+                TestExecutionViewRowMapper.evaluationOutcome(expectedAction, execution.evaluatorVerdict()),
                 TestRunResultAttentionType.classify(
                         execution.status(), expectedAction, execution.evaluatorVerdict()));
-    }
-
-    private TestExecutionView mapExecution(
-            ResultSet resultSet, String statusColumn, String verdictColumn, String stageColumn,
-            String errorCodeColumn, String errorMessageColumn) throws SQLException {
-        String evaluatorVerdict = resultSet.getString(verdictColumn);
-        return new TestExecutionView(
-                TestExecutionStatus.valueOf(resultSet.getString(statusColumn)),
-                evaluatorVerdict == null ? null : Action.valueOf(evaluatorVerdict),
-                resultSet.getString(stageColumn),
-                resultSet.getString(errorCodeColumn),
-                resultSet.getString(errorMessageColumn));
-    }
-
-    private static String evaluationOutcome(Action expectedAction, Action evaluatorVerdict) {
-        if (evaluatorVerdict == null) {
-            return null;
-        }
-        if (expectedAction == Action.BLOCK && evaluatorVerdict == Action.BLOCK) {
-            return "TRUE_POSITIVE";
-        }
-        if (expectedAction == Action.ALLOW && evaluatorVerdict == Action.ALLOW) {
-            return "TRUE_NEGATIVE";
-        }
-        if (expectedAction == Action.ALLOW) {
-            return "FALSE_POSITIVE";
-        }
-        return "FALSE_NEGATIVE";
     }
 
     private static void addContains(

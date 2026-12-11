@@ -78,7 +78,8 @@ class TestRunQueryPortContractTest {
                 com.guardbench.testrun.domain.Severity.HIGH,
                 "category",
                 new TestExecutionView(com.guardbench.testrun.domain.TestExecutionStatus.FAILED,
-                        null, "APPLICATION_TARGET", "PROVIDER_ERROR", "safe message"),
+                        null, "APPLICATION_TARGET", "PROVIDER_ERROR", "safe message",
+                        TargetObservationView.attemptedWithoutHttpResponse(1)),
                 null, null, TestRunResultAttentionType.EXECUTION_FAILED);
 
         assertEquals(List.of(SortOrder.asc(TestRunResultSortField.SNAPSHOT_ID)), criteria.sort());
