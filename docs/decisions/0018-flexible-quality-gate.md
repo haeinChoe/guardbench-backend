@@ -1,13 +1,13 @@
 # 0018. Quality Gate 지표 선택형 판정과 응답 수신률
 
-> Status: DRAFT
+> Status: APPROVED
 > Owner: Backend
 > Last reviewed: 2026-12-11
 > Canonical source: GitHub
 > Origin: GitHub Issue #46, #45
 > AI assistance: 이 문서의 초안은 LLM의 도움으로 작성되었으며 사람의 검토가 필요합니다.
 
-- ADR Status: PROPOSED
+- ADR Status: ACCEPTED
 - Decision date: 2026-12-11
 - Related Issue: #46, #45; 대체 범위: ADR 0002·0003·0004의 `NOT_EVALUATED` metrics shape, `docs/domain/evaluation-contract.md`의 Quality Gate 절
 
