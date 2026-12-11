@@ -152,9 +152,7 @@ public class CreateTestRunService {
                 new SourceTestSuiteId(command.testSuiteId()),
                 targetReference,
                 evaluatorReference,
-                new QualityGatePolicy(
-                        command.assertionPassRateThreshold(),
-                        command.executionSuccessRateThreshold()),
+                command.qualityGatePolicy(),
                 sources.size(),
                 now
         );
@@ -180,14 +178,19 @@ public class CreateTestRunService {
             ));
         }
 
+        QualityGatePolicy policy = testRun.qualityGatePolicy();
         log.info("TestRun을 접수했습니다. testRunId={} testCaseCount={} targetType={} targetIdentifier={} "
                         + "targetRevision={} targetModel={} evaluatorReferenceId={} evaluatorProviderCode={} "
-                        + "evaluatorModelId={} assertionPassRateThreshold={} executionSuccessRateThreshold={} "
+                        + "evaluatorModelId={} assertionPassRateGating={} assertionPassRateThreshold={} "
+                        + "executionSuccessRateGating={} executionSuccessRateThreshold={} "
+                        + "responseReceiptRateGating={} responseReceiptRateThreshold={} "
                         + "eventId={} eventType={}",
                 testRunId.value(), sources.size(), command.targetType(), command.targetIdentifier(),
                 command.targetRevision(), command.targetModel(), evaluatorReference.value(),
                 evaluatorRegistration.providerCode(), evaluatorRegistration.modelId(),
-                command.assertionPassRateThreshold(), command.executionSuccessRateThreshold(),
+                policy.assertionPassRate().gating(), policy.assertionPassRate().threshold(),
+                policy.executionSuccessRate().gating(), policy.executionSuccessRate().threshold(),
+                policy.responseReceiptRate().gating(), policy.responseReceiptRate().threshold(),
                 requestedEvent.eventId(), requestedEvent.eventType());
         return toResult(testRun, command);
     }

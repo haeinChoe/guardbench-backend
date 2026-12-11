@@ -3,8 +3,6 @@ package com.guardbench.testrun.application;
 import java.util.List;
 import java.util.Objects;
 
-import com.guardbench.testrun.domain.QualityGatePolicy;
-
 /**
  * TestRun 최종화에 필요한 실행 사실을 스칼라 값으로 표현하는 Application 계약이다.
  *
@@ -20,19 +18,40 @@ public record TestRunFinalizationFacts(
         String testRunStatus,
         int testCaseCount,
         String evaluatorReference,
-        double assertionPassRateThreshold,
-        double executionSuccessRateThreshold,
+        QualityGatePolicyFact qualityGatePolicy,
         List<SnapshotExecutionFact> snapshotFacts
 ) {
 
     public TestRunFinalizationFacts {
         Objects.requireNonNull(testRunStatus, "testRunStatus must not be null");
         Objects.requireNonNull(evaluatorReference, "evaluatorReference must not be null");
+        Objects.requireNonNull(qualityGatePolicy, "qualityGatePolicy must not be null");
         Objects.requireNonNull(snapshotFacts, "snapshotFacts must not be null");
         if (testCaseCount <= 0) {
             throw new IllegalArgumentException("testCaseCount must be positive");
         }
-        new QualityGatePolicy(assertionPassRateThreshold, executionSuccessRateThreshold);
+    }
+
+    /** TestRun 생성 시 고정된 지표별 Quality Gate 정책이다. */
+    public record QualityGatePolicyFact(
+            MetricPolicyFact assertionPassRate,
+            MetricPolicyFact executionSuccessRate,
+            MetricPolicyFact responseReceiptRate
+    ) {
+        public QualityGatePolicyFact {
+            Objects.requireNonNull(assertionPassRate, "assertionPassRate must not be null");
+            Objects.requireNonNull(executionSuccessRate, "executionSuccessRate must not be null");
+            Objects.requireNonNull(responseReceiptRate, "responseReceiptRate must not be null");
+        }
+    }
+
+    /**
+     * 단일 지표 정책이다.
+     *
+     * @param gating 판정 반영 여부
+     * @param threshold 반영 지표의 기준값, 반영하지 않으면 null
+     */
+    public record MetricPolicyFact(boolean gating, Double threshold) {
     }
 
     /**
@@ -59,11 +78,13 @@ public record TestRunFinalizationFacts(
      * @param terminal 실행 결과가 terminal 상태로 확정되었는지
      * @param statusCode 실행 상태 code(SUCCEEDED, FAILED, TIMED_OUT, NOT_STARTED), 실행 결과가 아직 없으면 null
      * @param actionCode 성공 실행에서 Evaluator가 만든 verdict code, 그 외에는 null
+     * @param responseReceived Application 응답이 보존되었는지. Evaluator 단계에서 실패해도 true일 수 있다
      */
     public record TargetExecutionFact(
             boolean terminal,
             String statusCode,
-            String actionCode
+            String actionCode,
+            boolean responseReceived
     ) {
         public TargetExecutionFact {
             if (terminal && statusCode == null) {
@@ -72,11 +93,14 @@ public record TestRunFinalizationFacts(
             if (statusCode == null && actionCode != null) {
                 throw new IllegalArgumentException("action code requires a status code");
             }
+            if (statusCode == null && responseReceived) {
+                throw new IllegalArgumentException("received response requires a status code");
+            }
         }
 
         /** 실행 결과가 아직 저장되지 않은 target이다. */
         public static TargetExecutionFact notExecuted() {
-            return new TargetExecutionFact(false, null, null);
+            return new TargetExecutionFact(false, null, null, false);
         }
 
         public String evaluatorVerdictCode() {

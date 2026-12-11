@@ -31,6 +31,7 @@ import com.guardbench.testrun.application.port.out.ResolutionClaimPort;
 import com.guardbench.testrun.application.port.out.SaveNotEvaluatedQualityGatePort;
 import com.guardbench.testrun.domain.SourceTestSuiteId;
 import com.guardbench.testrun.domain.EvaluatorReference;
+import com.guardbench.testrun.domain.QualityGatePolicy;
 import com.guardbench.testrun.domain.TargetReference;
 import com.guardbench.testrun.domain.TestCaseSnapshotId;
 import com.guardbench.testrun.domain.TestExecution;
@@ -233,6 +234,7 @@ class ResolveTestRunServiceTest {
             // ADR 0004: NOT_EVALUATED QualityGateResult도 같은 트랜잭션에서 저장되었다
             assertTrue(saveNotEvaluatedPort.wasCalled(TEST_RUN_ID),
                     "NOT_EVALUATED QualityGateResult must be saved atomically with FINISHED/ERROR");
+            assertEquals(QualityGatePolicy.defaultPolicy(), saveNotEvaluatedPort.policyOf(TEST_RUN_ID));
         }
     }
 
@@ -436,15 +438,19 @@ class ResolveTestRunServiceTest {
     }
 
     private static final class FakeSaveNotEvaluatedQualityGatePort implements SaveNotEvaluatedQualityGatePort {
-        private final List<Long> savedTestRunIds = new ArrayList<>();
+        private final Map<Long, QualityGatePolicy> savedPolicies = new HashMap<>();
 
         boolean wasCalled(long testRunId) {
-            return savedTestRunIds.contains(testRunId);
+            return savedPolicies.containsKey(testRunId);
+        }
+
+        QualityGatePolicy policyOf(long testRunId) {
+            return savedPolicies.get(testRunId);
         }
 
         @Override
-        public void saveNotEvaluated(long testRunId) {
-            savedTestRunIds.add(testRunId);
+        public void saveNotEvaluated(long testRunId, QualityGatePolicy policy) {
+            savedPolicies.put(testRunId, policy);
         }
     }
 

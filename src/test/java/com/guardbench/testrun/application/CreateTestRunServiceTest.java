@@ -13,6 +13,7 @@ import com.guardbench.common.support.fixture.LogCapture;
 import com.guardbench.testrun.application.port.out.EvaluatorRegistration;
 import com.guardbench.testrun.application.port.out.OutboxEventRecord;
 import com.guardbench.testrun.application.port.out.TestCaseSnapshotSource;
+import com.guardbench.testrun.domain.QualityGatePolicy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -167,15 +168,40 @@ class CreateTestRunServiceTest {
         CreateTestRunService service = newService(adapters);
         TestRunCreateCommand first = new TestRunCreateCommand(
                 1L, "HTTP_ENDPOINT", "https://example.com/v1/chat/completions", "v1", MODEL,
-                0.9, 0.98, "idem-policy-key");
+                QualityGatePolicy.defaultPolicy(), "idem-policy-key");
         TestRunCreateCommand different = new TestRunCreateCommand(
                 1L, "HTTP_ENDPOINT", "https://example.com/v1/chat/completions", "v1", MODEL,
-                0.95, 0.98, "idem-policy-key");
+                new QualityGatePolicy(
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.95),
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.95),
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.95)),
+                "idem-policy-key");
 
         service.create(first);
         ApplicationException exception = assertThrows(ApplicationException.class, () -> service.create(different));
 
         assertEquals(ApplicationErrorCode.IDEMPOTENCY_KEY_CONFLICT, exception.errorCode());
+    }
+
+    @Test
+    @DisplayName("같은 Idempotency-Key와 같은 Quality Gate 정책이면 기존 TestRun을 재생한다")
+    void reusesTestRunWhenSameKeyReusedWithSameQualityGatePolicy() {
+        CreateTestRunFakeAdapters adapters = new CreateTestRunFakeAdapters();
+        adapters.givenTestSuite(1L, List.of(SOURCE));
+        CreateTestRunService service = newService(adapters);
+        QualityGatePolicy policy = new QualityGatePolicy(
+                QualityGatePolicy.MetricPolicy.notGated(),
+                QualityGatePolicy.MetricPolicy.notGated(),
+                QualityGatePolicy.MetricPolicy.gatedAt(0.9));
+        TestRunCreateCommand command = new TestRunCreateCommand(
+                1L, "HTTP_ENDPOINT", "https://example.com/v1/chat/completions", "v1", MODEL,
+                policy, "idem-same-policy-key");
+
+        TestRunCreateResult first = service.create(command);
+        TestRunCreateResult second = service.create(command);
+
+        assertEquals(first.id(), second.id());
+        assertEquals(1, adapters.savedOutboxEvents().size());
     }
 
     @Test

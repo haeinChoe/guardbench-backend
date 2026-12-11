@@ -236,7 +236,7 @@ class SqsWorkerEndToEndTest {
                         @Override public void save(com.guardbench.testrun.domain.TestExecution execution) {}
                         @Override public java.util.Optional<com.guardbench.testrun.domain.TestExecution> findById(com.guardbench.testrun.domain.TestExecutionId id) { return java.util.Optional.empty(); }
                     },
-                    testRunId -> {},
+                    (testRunId, policy) -> {},
                     Runnable::run,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC)
             );

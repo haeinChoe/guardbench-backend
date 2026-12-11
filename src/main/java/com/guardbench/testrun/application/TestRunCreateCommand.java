@@ -13,8 +13,7 @@ public record TestRunCreateCommand(
         String targetIdentifier,
         String targetRevision,
         String targetModel,
-        double assertionPassRateThreshold,
-        double executionSuccessRateThreshold,
+        QualityGatePolicy qualityGatePolicy,
         String idempotencyKey
 ) {
 
@@ -31,8 +30,7 @@ public record TestRunCreateCommand(
                 targetIdentifier,
                 targetRevision,
                 targetModel,
-                QualityGatePolicy.DEFAULT_ASSERTION_PASS_RATE_THRESHOLD,
-                QualityGatePolicy.DEFAULT_EXECUTION_SUCCESS_RATE_THRESHOLD,
+                QualityGatePolicy.defaultPolicy(),
                 idempotencyKey);
     }
 
@@ -42,7 +40,7 @@ public record TestRunCreateCommand(
         if (targetModel == null || targetModel.isBlank()) {
             throw new IllegalArgumentException("targetModel must not be blank");
         }
-        new QualityGatePolicy(assertionPassRateThreshold, executionSuccessRateThreshold);
+        Objects.requireNonNull(qualityGatePolicy, "qualityGatePolicy must not be null");
     }
 
     boolean hasIdempotencyKey() {
@@ -56,8 +54,7 @@ public record TestRunCreateCommand(
                 targetIdentifier,
                 targetRevision,
                 targetModel,
-                assertionPassRateThreshold,
-                executionSuccessRateThreshold
+                qualityGatePolicy
         );
     }
 }

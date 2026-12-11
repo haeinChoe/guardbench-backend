@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.guardbench.testrun.application.port.out.LockTestRunPort;
+import com.guardbench.testrun.domain.QualityGatePolicy;
 import com.guardbench.testrun.domain.SnapshotExecutionStatus;
 import com.guardbench.testrun.domain.TestCaseSnapshot;
 import com.guardbench.testrun.domain.TestCaseSnapshotId;
@@ -97,10 +98,21 @@ public class TestRunFinalizationFacade {
                 testRun.status().name(),
                 testRun.testCaseCount(),
                 testRun.evaluatorReference().value(),
-                testRun.qualityGatePolicy().assertionPassRateThreshold(),
-                testRun.qualityGatePolicy().executionSuccessRateThreshold(),
+                toPolicyFact(testRun.qualityGatePolicy()),
                 facts
         ));
+    }
+
+    private static TestRunFinalizationFacts.QualityGatePolicyFact toPolicyFact(QualityGatePolicy policy) {
+        return new TestRunFinalizationFacts.QualityGatePolicyFact(
+                toMetricPolicyFact(policy.assertionPassRate()),
+                toMetricPolicyFact(policy.executionSuccessRate()),
+                toMetricPolicyFact(policy.responseReceiptRate()));
+    }
+
+    private static TestRunFinalizationFacts.MetricPolicyFact toMetricPolicyFact(
+            QualityGatePolicy.MetricPolicy metric) {
+        return new TestRunFinalizationFacts.MetricPolicyFact(metric.gating(), metric.threshold());
     }
 
     private TestRunFinalizationFacts.TargetExecutionFact toTargetFact(
@@ -116,7 +128,8 @@ public class TestRunFinalizationFacade {
         return new TestRunFinalizationFacts.TargetExecutionFact(
                 execution.status().isTerminal(),
                 execution.status().name(),
-                succeeded ? execution.evaluationResult().action().name() : null
+                succeeded ? execution.evaluationResult().action().name() : null,
+                execution.applicationResponse() != null
         );
     }
 

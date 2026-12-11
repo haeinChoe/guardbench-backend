@@ -28,19 +28,17 @@ final class TestRunCreateFingerprint {
                 intent.targetIdentifier(),
                 intent.targetRevision() == null ? "" : intent.targetRevision(),
                 intent.targetModel() == null ? "" : intent.targetModel()));
-        if (!usesDefaultPolicy(intent)) {
-            fields.add(Double.toString(intent.assertionPassRateThreshold()));
-            fields.add(Double.toString(intent.executionSuccessRateThreshold()));
-        }
+        QualityGatePolicy policy = intent.qualityGatePolicy();
+        addMetricPolicy(fields, policy.assertionPassRate());
+        addMetricPolicy(fields, policy.executionSuccessRate());
+        addMetricPolicy(fields, policy.responseReceiptRate());
         String normalized = String.join("\u0000", fields);
         return sha256Hex(normalized);
     }
 
-    private static boolean usesDefaultPolicy(TestRunCreateIntent intent) {
-        return intent.assertionPassRateThreshold()
-                        == QualityGatePolicy.DEFAULT_ASSERTION_PASS_RATE_THRESHOLD
-                && intent.executionSuccessRateThreshold()
-                        == QualityGatePolicy.DEFAULT_EXECUTION_SUCCESS_RATE_THRESHOLD;
+    private static void addMetricPolicy(List<String> fields, QualityGatePolicy.MetricPolicy metric) {
+        fields.add(Boolean.toString(metric.gating()));
+        fields.add(metric.threshold() == null ? "" : Double.toString(metric.threshold()));
     }
 
     private static String sha256Hex(String value) {
