@@ -25,6 +25,7 @@
 | TestRun `FINISHED` 전환과 Quality Gate 원자 저장 | [ADR 0003](0003-result-aggregate-and-write-port-boundaries.md), [ADR 0004](0004-testrun-finalization-atomicity.md), [ADR 0006](0006-independent-domain-contract-boundaries.md) | PostgreSQL 제약은 [ADR 0002](0002-postgresql-persistence-contract.md), Worker 선점·잠금/CAS·retry는 [ADR 0005](0005-async-test-run-execution-contract.md) |
 | Context 간 Port, Integration Adapter, 로컬 ID·VO와 Java 타입 격리 | [ADR 0006](0006-independent-domain-contract-boundaries.md) | Aggregate 저장 경계는 [ADR 0001](0001-domain-type-ownership-and-aggregate-boundaries.md)과 [ADR 0003](0003-result-aggregate-and-write-port-boundaries.md), 최종화는 [ADR 0004](0004-testrun-finalization-atomicity.md) |
 | Worker 선점, 동시 실행, 잠금/CAS, retry·timeout | [ADR 0005](0005-async-test-run-execution-contract.md), [ADR 0006](0006-independent-domain-contract-boundaries.md) | 결과 저장 경계는 [ADR 0003](0003-result-aggregate-and-write-port-boundaries.md), 최종화 불변식은 [ADR 0004](0004-testrun-finalization-atomicity.md), 물리 스키마는 [ADR 0002](0002-postgresql-persistence-contract.md), claim·Outbox 물리 저장은 [ADR 0008](0008-async-testrun-persistence-contract.md) |
+| Application Target 응답 관측 값, 측정 한도, Run 관측 요약 | [ADR 0019](0019-target-observation-statistics.md) | 시간 예산을 바꾸면 [ADR 0005](0005-async-test-run-execution-contract.md) |
 | SQS 통합 테스트 에뮬레이터, 테스트용 visibility·lease 시간 설정 | [ADR 0015](0015-floci-sqs-test-emulator.md) | retry·timeout 계약 자체를 바꾸면 [ADR 0005](0005-async-test-run-execution-contract.md) |
 | 성능 테스트 유형, 단계형 workload, 단일 실행 계획, 실패 진단 | [ADR 0016](0016-performance-experiment-plan.md), [ADR 0017](0017-performance-runner-infrastructure-boundary.md) | 실행 방법과 산출물 상세는 [성능 테스트](../performance-testing.md)를 추가한다. |
 
@@ -54,7 +55,8 @@ ADR 0009  TestCase 논리 삭제 동시성 계약
 
 ADR 0010  TestRun 단일 HTTP Target 실행 모델
 └─ ADR 0013  Response Behavior Classifier 실행, Quality Gate와 Regression 역할
-   └─ ADR 0018  Quality Gate 지표 선택형 판정과 응답 수신률
+   ├─ ADR 0018  Quality Gate 지표 선택형 판정과 응답 수신률
+   └─ ADR 0019  사용자 서비스 응답 관측 통계와 측정 한도
 
 ADR 0014  HTTP 표준 오류 응답을 GuardBench Envelope로 통일
 
