@@ -1,6 +1,7 @@
 package com.guardbench.testrun.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.guardbench.common.error.ApplicationErrorCode;
 import com.guardbench.common.error.ApplicationException;
+import com.guardbench.testrun.domain.QualityGatePolicy;
 import com.guardbench.testrun.support.fixture.TestRunPersistenceFixture;
 import com.guardbench.testsupport.PostgresTestConfiguration;
 
@@ -89,6 +91,10 @@ class CreateTestRunServiceIntegrationTest {
                 Double.class, result.id());
         assertEquals(0.95, assertionThreshold);
         assertEquals(0.95, executionThreshold);
+        Boolean receiptGating = jdbcTemplate.queryForObject(
+                "SELECT response_receipt_gating FROM test_run WHERE id = ?",
+                Boolean.class, result.id());
+        assertEquals(false, receiptGating);
     }
 
     @Test
@@ -97,7 +103,12 @@ class CreateTestRunServiceIntegrationTest {
             @Autowired CreateTestRunService service,
             @Autowired JdbcTemplate jdbcTemplate) {
         TestRunCreateCommand command = new TestRunCreateCommand(
-                900L, "HTTP_ENDPOINT", TARGET_URL, "v1", MODEL, 0.9, 0.98, null);
+                900L, "HTTP_ENDPOINT", TARGET_URL, "v1", MODEL,
+                new QualityGatePolicy(
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.9),
+                        QualityGatePolicy.MetricPolicy.notGated(),
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.98)),
+                null);
 
         TestRunCreateResult result = service.create(command);
 
@@ -107,8 +118,12 @@ class CreateTestRunServiceIntegrationTest {
         Double executionThreshold = jdbcTemplate.queryForObject(
                 "SELECT execution_success_rate_threshold FROM test_run WHERE id = ?",
                 Double.class, result.id());
+        Double receiptThreshold = jdbcTemplate.queryForObject(
+                "SELECT response_receipt_rate_threshold FROM test_run WHERE id = ?",
+                Double.class, result.id());
         assertEquals(0.9, assertionThreshold);
-        assertEquals(0.98, executionThreshold);
+        assertNull(executionThreshold);
+        assertEquals(0.98, receiptThreshold);
     }
 
     @Test

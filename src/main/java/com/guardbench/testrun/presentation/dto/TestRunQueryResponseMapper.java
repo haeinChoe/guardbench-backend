@@ -3,6 +3,7 @@ package com.guardbench.testrun.presentation.dto;
 import java.time.Instant;
 
 import com.guardbench.testrun.application.port.out.PageResult;
+import com.guardbench.testrun.application.port.out.QualityGateMetricView;
 import com.guardbench.testrun.application.port.out.QualityGateMetricsView;
 import com.guardbench.testrun.application.port.out.EvaluatorMetricsView;
 import com.guardbench.testrun.application.port.out.QualityGateView;
@@ -182,17 +183,14 @@ public final class TestRunQueryResponseMapper {
     private static QualityGateMetricsRes toQualityGateMetricsRes(QualityGateMetricsView metrics) {
         return metrics != null
                 ? new QualityGateMetricsRes(
-                        metrics.assertionPassRate(),
-                        metrics.executionSuccessRate(),
-                        new QualityGateMetricRes(
-                                metrics.assertion().value(),
-                                metrics.assertion().threshold(),
-                                metrics.assertion().passed()),
-                        new QualityGateMetricRes(
-                                metrics.execution().value(),
-                                metrics.execution().threshold(),
-                                metrics.execution().passed()))
+                        toQualityGateMetricRes(metrics.assertionPassRate()),
+                        toQualityGateMetricRes(metrics.executionSuccessRate()),
+                        toQualityGateMetricRes(metrics.responseReceiptRate()))
                 : null;
+    }
+
+    private static QualityGateMetricRes toQualityGateMetricRes(QualityGateMetricView metric) {
+        return new QualityGateMetricRes(metric.value(), metric.gating(), metric.threshold(), metric.passed());
     }
 
     private static PageMetaRes toPageMetaRes(PageResult<?> page) {

@@ -109,7 +109,7 @@ class WorkerPhaseTransactionIntegrationTest {
     void preparationFailureTerminationIsAtomic() {
         ResolveTestRunService service = resolveService(
                 outboxPortSpy(),
-                testRunId -> {
+                (testRunId, policy) -> {
                     throw new IllegalStateException("simulated quality gate failure");
                 },
                 request -> {

@@ -1,6 +1,7 @@
 package com.guardbench.testrun.infrastructure.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -64,12 +65,16 @@ class TestRunListPersistenceAdapterIntegrationTest {
         assertEquals(List.of(40_001L), result.items().stream().map(TestRunListItem::id).toList());
         TestRunListItem item = result.items().getFirst();
         assertEquals("PASS", item.qualityGateStatusCode());
-        assertEquals(1.0, item.qualityGateMetrics().assertion().value());
-        assertEquals(0.95, item.qualityGateMetrics().assertion().threshold());
-        assertTrue(item.qualityGateMetrics().assertion().passed());
-        assertEquals(1.0, item.qualityGateMetrics().execution().value());
-        assertEquals(0.95, item.qualityGateMetrics().execution().threshold());
-        assertTrue(item.qualityGateMetrics().execution().passed());
+        assertEquals(1.0, item.qualityGateMetrics().assertionPassRate().value());
+        assertEquals(0.95, item.qualityGateMetrics().assertionPassRate().threshold());
+        assertTrue(item.qualityGateMetrics().assertionPassRate().passed());
+        assertEquals(1.0, item.qualityGateMetrics().executionSuccessRate().value());
+        assertEquals(0.95, item.qualityGateMetrics().executionSuccessRate().threshold());
+        assertTrue(item.qualityGateMetrics().executionSuccessRate().passed());
+        assertEquals(1.0, item.qualityGateMetrics().responseReceiptRate().value());
+        assertFalse(item.qualityGateMetrics().responseReceiptRate().gating());
+        assertNull(item.qualityGateMetrics().responseReceiptRate().threshold());
+        assertNull(item.qualityGateMetrics().responseReceiptRate().passed());
     }
 
     @Test
@@ -86,8 +91,8 @@ class TestRunListPersistenceAdapterIntegrationTest {
     }
 
     @Test
-    @DisplayName("NOT_EVALUATED Quality Gate는 목록 metric evidence를 null로 반환한다")
-    void returnsNullMetricsForNotEvaluatedQualityGate() {
+    @DisplayName("NOT_EVALUATED Quality Gate도 목록에 지표 정책을 반환하고 값은 null이다")
+    void returnsMetricsWithoutValuesForNotEvaluatedQualityGate() {
         insertSuite(30_012L);
         insertTestRun(40_012L, 30_012L, TestRunStatus.FINISHED, TestRunExecutionOutcome.INCOMPLETE, T0);
         insertQualityGateResult(40_012L, "NOT_EVALUATED");
@@ -95,7 +100,10 @@ class TestRunListPersistenceAdapterIntegrationTest {
         TestRunListItem item = port.load(TestRunListCriteria.firstPage()).items().getFirst();
 
         assertEquals("NOT_EVALUATED", item.qualityGateStatusCode());
-        assertNull(item.qualityGateMetrics());
+        assertNull(item.qualityGateMetrics().assertionPassRate().value());
+        assertNull(item.qualityGateMetrics().executionSuccessRate().value());
+        assertNull(item.qualityGateMetrics().responseReceiptRate().value());
+        assertEquals(0.95, item.qualityGateMetrics().executionSuccessRate().threshold());
     }
 
     @Test
@@ -158,8 +166,10 @@ class TestRunListPersistenceAdapterIntegrationTest {
                 INSERT INTO test_run (
                     id, test_suite_id, status, test_case_count, processed_test_case_count,
                     target_reference_id, evaluator_reference_id, execution_outcome,
-                    created_at, started_at, completed_at, updated_at)
-                VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, started_at, completed_at, updated_at,
+                    assertion_gating, assertion_pass_rate_threshold,
+                    execution_gating, execution_success_rate_threshold, response_receipt_gating)
+                VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, 0.95, TRUE, 0.95, FALSE)
                 """,
                 id, suiteId, status.name(), finished ? 1 : 0,
                 targetReference, evaluatorReference,
@@ -175,14 +185,15 @@ class TestRunListPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO quality_gate_result (
                     test_run_id, gate_status,
-                    assertion_pass_rate, assertion_pass_rate_threshold, assertion_passed,
-                    execution_success_rate, execution_success_rate_threshold, execution_passed,
-                    created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    assertion_pass_rate, assertion_gating, assertion_pass_rate_threshold, assertion_passed,
+                    execution_success_rate, execution_gating, execution_success_rate_threshold, execution_passed,
+                    response_receipt_rate, response_receipt_gating, created_at)
+                VALUES (?, ?, ?, TRUE, 0.95, ?, ?, TRUE, 0.95, ?, ?, FALSE, ?)
                 """,
                 testRunId, status,
-                evaluated ? 1.0 : null, evaluated ? 0.95 : null, evaluated ? true : null,
-                evaluated ? 1.0 : null, evaluated ? 0.95 : null, evaluated ? true : null,
+                evaluated ? 1.0 : null, evaluated ? true : null,
+                evaluated ? 1.0 : null, evaluated ? true : null,
+                evaluated ? 1.0 : null,
                 Timestamp.from(T0));
     }
 }

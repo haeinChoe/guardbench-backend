@@ -195,7 +195,7 @@ public class ResolveTestRunService {
                 );
             }
 
-            saveNotEvaluatedQualityGatePort.saveNotEvaluated(testRunId);
+            saveNotEvaluatedQualityGatePort.saveNotEvaluated(testRunId, testRun.qualityGatePolicy());
 
             testRun.failPreparation(now);
             testRunRepository.save(testRun);

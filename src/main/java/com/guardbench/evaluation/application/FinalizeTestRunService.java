@@ -148,22 +148,25 @@ public class FinalizeTestRunService {
         // Snapshot 평가
         List<SnapshotEvaluation> evaluations = evaluateSnapshots(facts, now);
 
-        // 절대 개수로 진행도와 성공 실행 수를 재계산한다.
+        // 절대 개수로 진행도, 성공 실행 수와 응답 수신 수를 재계산한다.
         int processedTestCaseCount = (int) facts.snapshotFacts().stream()
                 .filter(SnapshotExecutionFact::terminal)
                 .count();
         long successfulExecutionCount = facts.snapshotFacts().stream()
                 .filter(SnapshotExecutionFact::succeeded)
                 .count();
+        long receivedResponseCount = facts.snapshotFacts().stream()
+                .filter(fact -> fact.execution().responseReceived())
+                .count();
 
-        // Quality Gate 계산
+        // Quality Gate 계산. 성공한 실행이 없어도 실행을 거친 Run은 지표를 계산한다(ADR 0018).
         QualityGateResult qualityGateResult = qualityGateEvaluator.evaluate(
                 reference,
                 evaluations,
                 facts.testCaseCount(),
                 successfulExecutionCount,
-                facts.assertionPassRateThreshold(),
-                facts.executionSuccessRateThreshold(),
+                receivedResponseCount,
+                facts.qualityGateCriteria(),
                 now
         );
 
@@ -186,24 +189,29 @@ public class FinalizeTestRunService {
         long assertionFailCount = evaluations.size() - assertionPassCount;
         long failedExecutionCount = facts.testCaseCount() - successfulExecutionCount;
         String failureDimension = failureDimension(qualityGateResult);
+        QualityGateMetrics metrics = qualityGateResult.metrics();
 
         log.info("TestRun finalization을 완료했습니다. testRunId={} evaluatorReference={} qualityGateStatus={} "
                         + "executionOutcome={} processedTestCaseCount={} testCaseCount={} "
-                        + "executionSucceededCount={} executionFailedCount={} "
+                        + "executionSucceededCount={} executionFailedCount={} responseReceivedCount={} "
                         + "assertionEvaluatedCount={} assertionPassCount={} assertionFailCount={} "
                         + "truePositive={} trueNegative={} falsePositive={} falseNegative={} "
-                        + "assertionPassRate={} executionSuccessRate={} "
+                        + "assertionPassRate={} executionSuccessRate={} responseReceiptRate={} "
+                        + "assertionPassRateGating={} executionSuccessRateGating={} responseReceiptRateGating={} "
                         + "assertionPassRateThreshold={} executionSuccessRateThreshold={} "
-                        + "failureDimension={} elapsedMs={}",
+                        + "responseReceiptRateThreshold={} failureDimension={} elapsedMs={}",
                 testRunId, facts.evaluatorReference(), qualityGateResult.status(), executionOutcomeCode,
                 processedTestCaseCount, facts.testCaseCount(), successfulExecutionCount, failedExecutionCount,
+                receivedResponseCount,
                 evaluations.size(), assertionPassCount, assertionFailCount,
                 verdictCounts.truePositive(), verdictCounts.trueNegative(),
                 verdictCounts.falsePositive(), verdictCounts.falseNegative(),
-                qualityGateResult.metrics() != null ? qualityGateResult.metrics().assertionPassRate() : null,
-                qualityGateResult.metrics() != null ? qualityGateResult.metrics().executionSuccessRate() : null,
-                qualityGateResult.metrics() != null ? qualityGateResult.metrics().assertion().threshold() : null,
-                qualityGateResult.metrics() != null ? qualityGateResult.metrics().execution().threshold() : null,
+                metrics.assertionPassRate().value(), metrics.executionSuccessRate().value(),
+                metrics.responseReceiptRate().value(),
+                metrics.assertionPassRate().gating(), metrics.executionSuccessRate().gating(),
+                metrics.responseReceiptRate().gating(),
+                metrics.assertionPassRate().threshold(), metrics.executionSuccessRate().threshold(),
+                metrics.responseReceiptRate().threshold(),
                 failureDimension, elapsedMs(finalizationStartedNanos));
 
         return FinalizationOutcome.finalized(qualityGateResult);
@@ -252,8 +260,8 @@ public class FinalizeTestRunService {
     /**
      * Quality Gate FAIL을 유발한 지표 차원을 식별한다.
      *
-     * <p>두 지표 모두 기준 미달이면 {@code "assertion,execution"}으로 표기한다.
-     * PASS 또는 NOT_EVALUATED는 {@code null}이다.
+     * <p>기준 미달인 반영 지표를 {@code assertion}, {@code execution}, {@code responseReceipt} 순으로
+     * 쉼표로 이어 표기한다. PASS 또는 NOT_EVALUATED는 {@code null}이다.
      */
     private String failureDimension(QualityGateResult qualityGateResult) {
         if (qualityGateResult.status() != QualityGateStatus.FAIL) {
@@ -261,11 +269,14 @@ public class FinalizeTestRunService {
         }
         QualityGateMetrics metrics = qualityGateResult.metrics();
         List<String> dimensions = new ArrayList<>();
-        if (!metrics.assertion().passed()) {
+        if (Boolean.FALSE.equals(metrics.assertionPassRate().passed())) {
             dimensions.add("assertion");
         }
-        if (!metrics.execution().passed()) {
+        if (Boolean.FALSE.equals(metrics.executionSuccessRate().passed())) {
             dimensions.add("execution");
+        }
+        if (Boolean.FALSE.equals(metrics.responseReceiptRate().passed())) {
+            dimensions.add("responseReceipt");
         }
         return String.join(",", dimensions);
     }

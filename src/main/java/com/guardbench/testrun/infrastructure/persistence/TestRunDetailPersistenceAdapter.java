@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Optional;
 
 import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
-import com.guardbench.testrun.application.port.out.QualityGateMetricsView;
-import com.guardbench.testrun.application.port.out.QualityGateMetricView;
 import com.guardbench.testrun.application.port.out.QualityGateView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunProgress;
@@ -26,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 개별 결과 배열은 조회하지 않는다.
  *
  * <p>Quality Gate는 {@code quality_gate_result}를 LEFT JOIN해서 읽고 evaluation Context의 Domain
- * 타입이나 Repository를 사용하지 않는다. {@code NOT_EVALUATED}는 metrics 없이, {@code PASS}/{@code FAIL}은
- * 전체 metrics와 함께 이 Context가 소유한 {@link QualityGateView}로 조합한다.
+ * 타입이나 Repository를 사용하지 않는다. 결과 행이 있으면 판정 상태와 관계없이 세 지표를 이 Context가
+ * 소유한 {@link QualityGateView}로 조합한다.
  *
  * @see <a href="../../../../../../../docs/api/openapi.yaml">GuardBench API V1</a>
  * @see <a href="../../../../../../../docs/decisions/0002-postgresql-persistence-contract.md">ADR 0002</a>
@@ -45,8 +43,7 @@ class TestRunDetailPersistenceAdapter implements LoadTestRunDetailPort {
                    r.execution_outcome,
                    r.created_at, r.started_at, r.completed_at, r.updated_at,
                    qgr.gate_status,
-                   qgr.assertion_pass_rate, qgr.assertion_pass_rate_threshold, qgr.assertion_passed,
-                   qgr.execution_success_rate, qgr.execution_success_rate_threshold, qgr.execution_passed
+            """ + QualityGateMetricsRowMapper.COLUMNS + """
             FROM test_run r
             JOIN target_reference tr ON tr.reference_id = r.target_reference_id
             JOIN http_endpoint_target he ON he.reference_id = tr.reference_id
@@ -95,35 +92,7 @@ class TestRunDetailPersistenceAdapter implements LoadTestRunDetailPort {
         if (gateStatus == null) {
             return null;
         }
-        if ("NOT_EVALUATED".equals(gateStatus)) {
-            return new QualityGateView(gateStatus, null);
-        }
-        QualityGateMetricsView metrics = new QualityGateMetricsView(
-                new QualityGateMetricView(
-                        requiredDouble(resultSet, "assertion_pass_rate"),
-                        requiredDouble(resultSet, "assertion_pass_rate_threshold"),
-                        requiredBoolean(resultSet, "assertion_passed")),
-                new QualityGateMetricView(
-                        requiredDouble(resultSet, "execution_success_rate"),
-                        requiredDouble(resultSet, "execution_success_rate_threshold"),
-                        requiredBoolean(resultSet, "execution_passed")));
-        return new QualityGateView(gateStatus, metrics);
-    }
-
-    private static double requiredDouble(ResultSet resultSet, String column) throws SQLException {
-        Double value = resultSet.getObject(column, Double.class);
-        if (value == null) {
-            throw new SQLException("evaluated Quality Gate column is null: " + column);
-        }
-        return value;
-    }
-
-    private static boolean requiredBoolean(ResultSet resultSet, String column) throws SQLException {
-        Boolean value = resultSet.getObject(column, Boolean.class);
-        if (value == null) {
-            throw new SQLException("evaluated Quality Gate column is null: " + column);
-        }
-        return value;
+        return new QualityGateView(gateStatus, QualityGateMetricsRowMapper.map(resultSet));
     }
 
     private static double percent(int processed, int total) {

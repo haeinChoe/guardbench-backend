@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [GitHub Issue #49](https://github.com/GuardBench/guardbench-backend/issues/49)
 > Related: [ADR 0002](0002-postgresql-persistence-contract.md), [ADR 0005](0005-async-test-run-execution-contract.md)
@@ -10,6 +10,7 @@
 - ADR Status: ACCEPTED
 - Decision date: 2026-08-25
 - Related Issue: #49
+- Superseded in part by: [ADR 0018](0018-flexible-quality-gate.md) — Quality Gate 정책의 fingerprint 구성
 
 ## Context
 
@@ -30,7 +31,7 @@ test_run_idempotency
 
 - 같은 key와 fingerprint면 기존 TestRun을 반환한다.
 - 같은 key와 다른 fingerprint면 `409 IDEMPOTENCY_KEY_CONFLICT`다.
-- 사용자 지정 Quality Gate threshold는 fingerprint에 포함한다. 기본 0.95/0.95 정책은 배포 시점에 살아 있는 기존 idempotency record와의 호환을 위해 기존 TestSuite/Target fingerprint 형식을 유지한다.
+- 사용자 지정 Quality Gate threshold는 fingerprint에 포함한다. 기본 0.95/0.95 정책은 배포 시점에 살아 있는 기존 idempotency record와의 호환을 위해 기존 TestSuite/Target fingerprint 형식을 유지한다. (ADR 0018로 대체: 기본 정책을 포함해 정책 전체를 항상 fingerprint에 넣는다. [ADR 0018](0018-flexible-quality-gate.md))
 - TTL은 현재 3시간이다.
 - 만료 판단은 여러 인스턴스 간 clock drift를 피하기 위해 PostgreSQL `clock_timestamp()`을 사용한다.
 

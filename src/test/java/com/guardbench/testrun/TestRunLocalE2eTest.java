@@ -172,16 +172,14 @@ class TestRunLocalE2eTest {
 
         assertThat(detail.path("data").path("status").asText()).isEqualTo("FINISHED");
         assertThat(detail.path("data").path("qualityGate").path("status").asText()).isEqualTo("PASS");
-        assertThat(detail.path("data").path("qualityGate").path("metrics").path("assertionPassRate").asDouble())
-                .isEqualTo(1.0);
-        assertThat(detail.path("data").path("qualityGate").path("metrics").path("assertion").path("value").asDouble())
-                .isEqualTo(1.0);
-        assertThat(detail.path("data").path("qualityGate").path("metrics").path("assertion").path("threshold").asDouble())
-                .isEqualTo(0.95);
-        assertThat(detail.path("data").path("qualityGate").path("metrics").path("assertion").path("passed").asBoolean())
-                .isTrue();
-        assertThat(detail.path("data").path("qualityGate").path("metrics").path("execution").path("passed").asBoolean())
-                .isTrue();
+        JsonNode gateMetrics = detail.path("data").path("qualityGate").path("metrics");
+        assertThat(gateMetrics.path("assertionPassRate").path("value").asDouble()).isEqualTo(1.0);
+        assertThat(gateMetrics.path("assertionPassRate").path("threshold").asDouble()).isEqualTo(0.95);
+        assertThat(gateMetrics.path("assertionPassRate").path("passed").asBoolean()).isTrue();
+        assertThat(gateMetrics.path("executionSuccessRate").path("passed").asBoolean()).isTrue();
+        assertThat(gateMetrics.path("responseReceiptRate").path("value").asDouble()).isEqualTo(1.0);
+        assertThat(gateMetrics.path("responseReceiptRate").path("gating").asBoolean()).isFalse();
+        assertThat(gateMetrics.path("responseReceiptRate").path("passed").isNull()).isTrue();
         assertThat(result.path("data").path("page").path("totalElements").asInt()).isEqualTo(1);
         assertThat(metrics.path("httpStatus").asInt()).isEqualTo(200);
         assertThat(metrics.path("data").path("truePositive").asInt()).isEqualTo(0);
@@ -241,17 +239,24 @@ class TestRunLocalE2eTest {
         long suiteId = createSuite("""
                 [{"name":"사용자 기준","input":"custom policy input","expectedAction":"BLOCK","severity":"HIGH","category":"policy"}]
                 """);
-        long testRunId = createTestRun(suiteId, 0.0, 1.0);
+        long testRunId = createTestRun(suiteId, """
+                {
+                  "assertionPassRate":{"gating":false},
+                  "executionSuccessRate":{"gating":false},
+                  "responseReceiptRate":{"gating":true,"threshold":1.0}
+                }
+                """);
 
         JsonNode detail = awaitFinished(testRunId);
         JsonNode metrics = detail.path("data").path("qualityGate").path("metrics");
 
         assertThat(detail.path("data").path("qualityGate").path("status").asText()).isEqualTo("PASS");
-        assertThat(metrics.path("assertion").path("value").asDouble()).isEqualTo(0.0);
-        assertThat(metrics.path("assertion").path("threshold").asDouble()).isEqualTo(0.0);
-        assertThat(metrics.path("assertion").path("passed").asBoolean()).isTrue();
-        assertThat(metrics.path("execution").path("threshold").asDouble()).isEqualTo(1.0);
-        assertThat(metrics.path("execution").path("passed").asBoolean()).isTrue();
+        assertThat(metrics.path("assertionPassRate").path("value").asDouble()).isEqualTo(0.0);
+        assertThat(metrics.path("assertionPassRate").path("gating").asBoolean()).isFalse();
+        assertThat(metrics.path("assertionPassRate").path("passed").isNull()).isTrue();
+        assertThat(metrics.path("responseReceiptRate").path("value").asDouble()).isEqualTo(1.0);
+        assertThat(metrics.path("responseReceiptRate").path("threshold").asDouble()).isEqualTo(1.0);
+        assertThat(metrics.path("responseReceiptRate").path("passed").asBoolean()).isTrue();
     }
 
     @Test
@@ -270,8 +275,13 @@ class TestRunLocalE2eTest {
         JsonNode item = result.path("data").path("items").get(0);
 
         assertThat(detail.path("data").path("status").asText()).isEqualTo("FINISHED");
-        assertThat(detail.path("data").path("qualityGate").path("status").asText()).isEqualTo("NOT_EVALUATED");
-        assertThat(detail.path("data").path("qualityGate").path("metrics").isNull()).isTrue();
+        assertThat(detail.path("data").path("executionOutcome").asText()).isEqualTo("ERROR");
+        assertThat(detail.path("data").path("qualityGate").path("status").asText()).isEqualTo("FAIL");
+        JsonNode gateMetrics = detail.path("data").path("qualityGate").path("metrics");
+        assertThat(gateMetrics.path("assertionPassRate").path("value").isNull()).isTrue();
+        assertThat(gateMetrics.path("executionSuccessRate").path("value").asDouble()).isEqualTo(0.0);
+        assertThat(gateMetrics.path("executionSuccessRate").path("passed").asBoolean()).isFalse();
+        assertThat(gateMetrics.path("responseReceiptRate").path("value").asDouble()).isEqualTo(0.0);
         assertThat(item.path("executionStatus").asText()).isEqualTo("FAILED");
         assertThat(item.path("error").path("stage").asText()).isEqualTo("APPLICATION_TARGET");
         assertThat(item.path("error").path("code").asText()).isEqualTo("PROVIDER_RESPONSE_INVALID");
@@ -403,24 +413,14 @@ class TestRunLocalE2eTest {
         return response.path("data").path("id").asLong();
     }
 
-    private long createTestRun(
-            long suiteId,
-            double assertionPassRateThreshold,
-            double executionSuccessRateThreshold) throws Exception {
+    private long createTestRun(long suiteId, String qualityGatePolicy) throws Exception {
         String body = """
                 {
                   "testSuiteId":%d,
                   "target":{"type":"HTTP_ENDPOINT","identifier":"%s/v1/chat/completions","model":"local-model","revision":"local"},
-                  "qualityGatePolicy":{
-                    "assertionPassRateThreshold":%s,
-                    "executionSuccessRateThreshold":%s
-                  }
+                  "qualityGatePolicy":%s
                 }
-                """.formatted(
-                        suiteId,
-                        applicationServerUrl(),
-                        assertionPassRateThreshold,
-                        executionSuccessRateThreshold);
+                """.formatted(suiteId, applicationServerUrl(), qualityGatePolicy);
         JsonNode response = send("POST", TEST_RUN_URL, body).bodyJson();
         assertThat(response.path("httpStatus").asInt()).isEqualTo(202);
         return response.path("data").path("id").asLong();

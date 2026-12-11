@@ -2,6 +2,7 @@ package com.guardbench.testrun.presentation.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -15,9 +16,12 @@ import com.guardbench.common.error.ApplicationException;
 import com.guardbench.testrun.application.CreateTestRunService;
 import com.guardbench.testrun.application.TestRunCreateCommand;
 import com.guardbench.testrun.application.TestRunCreateResult;
+import com.guardbench.testrun.domain.QualityGatePolicy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,79 +92,56 @@ class TestRunCommandControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals(
                 "31c83d18-12c4-47b7-9ed4-23e621cb9999", captor.getValue().idempotencyKey());
         org.junit.jupiter.api.Assertions.assertEquals("test-model", captor.getValue().targetModel());
-        org.junit.jupiter.api.Assertions.assertEquals(0.95, captor.getValue().assertionPassRateThreshold());
-        org.junit.jupiter.api.Assertions.assertEquals(0.95, captor.getValue().executionSuccessRateThreshold());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                QualityGatePolicy.defaultPolicy(), captor.getValue().qualityGatePolicy());
     }
 
     @Test
-    @DisplayName("Quality Gate 정책을 제출하면 두 기준값을 Command에 전달한다")
+    @DisplayName("Quality Gate 정책을 제출하면 지표별 반영 여부와 기준을 Command에 전달한다")
     void passesQualityGatePolicyToCommand() throws Exception {
         when(createTestRunService.create(any())).thenReturn(result(901L, 253));
         ArgumentCaptor<TestRunCreateCommand> captor = ArgumentCaptor.forClass(TestRunCreateCommand.class);
-        String body = """
+        String body = bodyWithPolicy("""
                 {
-                  "testSuiteId": 1,
-                  "target": {
-                    "type": "HTTP_ENDPOINT",
-                    "identifier": "https://example.com/v1/chat/completions",
-                    "model": "test-model"
-                  },
-                  "qualityGatePolicy": {
-                    "assertionPassRateThreshold": 0.9,
-                    "executionSuccessRateThreshold": 0.98
-                  }
+                  "assertionPassRate": { "gating": true, "threshold": 0.9 },
+                  "executionSuccessRate": { "gating": false },
+                  "responseReceiptRate": { "gating": true, "threshold": 1 }
                 }
-                """;
+                """);
 
         mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isAccepted());
 
         verify(createTestRunService).create(captor.capture());
-        org.junit.jupiter.api.Assertions.assertEquals(0.9, captor.getValue().assertionPassRateThreshold());
-        org.junit.jupiter.api.Assertions.assertEquals(0.98, captor.getValue().executionSuccessRateThreshold());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new QualityGatePolicy(
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.9),
+                        QualityGatePolicy.MetricPolicy.notGated(),
+                        QualityGatePolicy.MetricPolicy.gatedAt(1.0)),
+                captor.getValue().qualityGatePolicy());
     }
 
-    @Test
-    @DisplayName("Quality Gate 정책의 일부 기준이 없으면 400 VALIDATION_ERROR를 반환한다")
-    void incompleteQualityGatePolicyReturnsValidationError() throws Exception {
-        String body = """
-                {
-                  "testSuiteId": 1,
-                  "target": {
-                    "type": "HTTP_ENDPOINT",
-                    "identifier": "https://example.com/v1/chat/completions",
-                    "model": "test-model"
-                  },
-                  "qualityGatePolicy": { "assertionPassRateThreshold": 0.9 }
-                }
-                """;
-
-        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "반영인데 threshold 없음|{\"assertionPassRate\":{\"gating\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "비반영인데 threshold 있음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false,\"threshold\":0.9},\"responseReceiptRate\":{\"gating\":false}}",
+            "threshold가 0보다 작음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":-0.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "threshold가 1보다 큼|{\"assertionPassRate\":{\"gating\":true,\"threshold\":1.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "gating 없음|{\"assertionPassRate\":{\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "지표 하나 누락|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false}}",
+            "빈 정책|{}",
+            "정책의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false},\"gatingMetricPresent\":true}",
+            "지표의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9,\"thresholdConsistent\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "제거된 요청 구조|{\"assertionPassRateThreshold\":0.9,\"executionSuccessRateThreshold\":0.98}"
+    })
+    @DisplayName("Quality Gate 정책 규칙을 어기면 400 VALIDATION_ERROR를 반환하고 접수하지 않는다")
+    void invalidQualityGatePolicyReturnsValidationError(String description, String policy) throws Exception {
+        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(bodyWithPolicy(policy)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"));
-    }
 
-    @Test
-    @DisplayName("Quality Gate 기준이 0과 1 범위를 벗어나면 400 VALIDATION_ERROR를 반환한다")
-    void outOfRangeQualityGatePolicyReturnsValidationError() throws Exception {
-        String body = """
-                {
-                  "testSuiteId": 1,
-                  "target": {
-                    "type": "HTTP_ENDPOINT",
-                    "identifier": "https://example.com/v1/chat/completions",
-                    "model": "test-model"
-                  },
-                  "qualityGatePolicy": {
-                    "assertionPassRateThreshold": -0.01,
-                    "executionSuccessRateThreshold": 1.01
-                  }
-                }
-                """;
-
-        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"));
+        verifyNoInteractions(createTestRunService);
     }
 
     @Test
@@ -278,6 +259,20 @@ class TestRunCommandControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.data.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+    }
+
+    private static String bodyWithPolicy(String policy) {
+        return """
+                {
+                  "testSuiteId": 1,
+                  "target": {
+                    "type": "HTTP_ENDPOINT",
+                    "identifier": "https://example.com/v1/chat/completions",
+                    "model": "test-model"
+                  },
+                  "qualityGatePolicy": %s
+                }
+                """.formatted(policy);
     }
 
     private static TestRunCreateResult result(long id, int testCaseCount) {

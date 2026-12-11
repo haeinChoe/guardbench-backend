@@ -29,8 +29,9 @@ class GetTestRunListServiceTest {
                 901L, 1L, TestRunStatus.FINISHED, 253,
                 new TestRunProgress(253, 100.0), TestRunExecutionOutcome.COMPLETED, "PASS",
                 new QualityGateMetricsView(
-                        new QualityGateMetricView(0.98, 0.95, true),
-                        new QualityGateMetricView(1.0, 0.95, true)),
+                        new QualityGateMetricView(0.98, true, 0.95, true),
+                        new QualityGateMetricView(1.0, true, 0.95, true),
+                        new QualityGateMetricView(1.0, false, null, null)),
                 Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                 Instant.parse("2026-08-24T14:35:00Z"), Instant.parse("2026-08-24T14:35:00Z"));
         PageResult<TestRunListItem> expected = PageResult.of(

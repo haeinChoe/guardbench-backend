@@ -3,6 +3,8 @@ package com.guardbench.evaluation.application.port.out;
 import java.util.List;
 import java.util.Objects;
 
+import com.guardbench.evaluation.domain.QualityGateCriteria;
+
 /**
  * Evaluation Context가 소유하는 TestRun 실행 사실의 불변 값이다.
  *
@@ -16,25 +18,17 @@ public record TestRunExecutionFacts(
         String testRunStatus,
         int testCaseCount,
         String evaluatorReference,
-        double assertionPassRateThreshold,
-        double executionSuccessRateThreshold,
+        QualityGateCriteria qualityGateCriteria,
         List<SnapshotExecutionFact> snapshotFacts
 ) {
 
     public TestRunExecutionFacts {
         Objects.requireNonNull(testRunStatus, "testRunStatus must not be null");
         Objects.requireNonNull(evaluatorReference, "evaluatorReference must not be null");
+        Objects.requireNonNull(qualityGateCriteria, "qualityGateCriteria must not be null");
         Objects.requireNonNull(snapshotFacts, "snapshotFacts must not be null");
         if (testCaseCount <= 0) {
             throw new IllegalArgumentException("testCaseCount must be positive");
-        }
-        requireRate(assertionPassRateThreshold, "assertionPassRateThreshold");
-        requireRate(executionSuccessRateThreshold, "executionSuccessRateThreshold");
-    }
-
-    private static void requireRate(double value, String label) {
-        if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
-            throw new IllegalArgumentException(label + " must be between 0 and 1");
         }
     }
 
@@ -70,11 +64,13 @@ public record TestRunExecutionFacts(
      * @param terminal 실행 결과가 terminal 상태로 확정되었는지
      * @param statusCode 실행 상태 code(SUCCEEDED, FAILED, TIMED_OUT, NOT_STARTED), 실행 결과가 아직 없으면 null
      * @param actionCode 성공 실행에서 Evaluator가 만든 verdict code, 그 외에는 null
+     * @param responseReceived Application 응답이 보존되었는지. Evaluator 단계에서 실패해도 true일 수 있다
      */
     public record TargetExecutionFact(
             boolean terminal,
             String statusCode,
-            String actionCode
+            String actionCode,
+            boolean responseReceived
     ) {
         private static final String SUCCEEDED = "SUCCEEDED";
 
@@ -84,6 +80,9 @@ public record TestRunExecutionFacts(
             }
             if (statusCode == null && actionCode != null) {
                 throw new IllegalArgumentException("action code requires a status code");
+            }
+            if (statusCode == null && responseReceived) {
+                throw new IllegalArgumentException("received response requires a status code");
             }
         }
 
@@ -98,7 +97,7 @@ public record TestRunExecutionFacts(
 
         /** 실행 결과가 아직 저장되지 않은 target이다. */
         public static TargetExecutionFact notExecuted() {
-            return new TargetExecutionFact(false, null, null);
+            return new TargetExecutionFact(false, null, null, false);
         }
     }
 }

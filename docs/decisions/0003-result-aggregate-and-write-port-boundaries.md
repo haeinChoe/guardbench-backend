@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [GitHub Issue #27](https://github.com/GuardBench/guardbench-backend/issues/27)
 > Related: [ADR 0010](0010-single-target-test-run-model.md), [ADR 0013](0013-response-behavior-classifier.md)
@@ -10,6 +10,7 @@
 - ADR Status: ACCEPTED
 - Decision date: 2026-08-24
 - Related Issue: #27
+- Superseded in part by: [ADR 0018](0018-flexible-quality-gate.md) — QualityGateResult의 metrics 구성
 
 ## Context
 
@@ -54,8 +55,8 @@ GuardBench는 Snapshot 실행 결과, Snapshot 단위 평가 결과, TestRun 최
 
 - 식별자는 `TestRunId`다.
 - `PASS`, `FAIL`, `NOT_EVALUATED` 상태를 가진다.
-- `PASS | FAIL`에는 `assertionPassRate`, `executionSuccessRate`가 존재한다.
-- `NOT_EVALUATED`에는 metrics가 없다.
+- `PASS | FAIL`에는 `assertionPassRate`, `executionSuccessRate`가 존재한다. (ADR 0018로 대체)
+- `NOT_EVALUATED`에는 metrics가 없다. (ADR 0018로 대체: 상태와 관계없이 세 지표를 가진다. [ADR 0018](0018-flexible-quality-gate.md))
 - Quality Gate 저장과 TestRun `FINISHED` 전환의 원자성은 ADR 0004가 소유한다.
 
 ### Repository Port

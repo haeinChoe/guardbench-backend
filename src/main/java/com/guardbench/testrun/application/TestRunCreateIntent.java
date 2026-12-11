@@ -1,5 +1,7 @@
 package com.guardbench.testrun.application;
 
+import com.guardbench.testrun.domain.QualityGatePolicy;
+
 /**
  * Idempotency 판정에 사용하는 TestRun 생성 요청의 정규화된 의도다.
  *
@@ -12,7 +14,6 @@ public record TestRunCreateIntent(
         String targetIdentifier,
         String targetRevision,
         String targetModel,
-        double assertionPassRateThreshold,
-        double executionSuccessRateThreshold
+        QualityGatePolicy qualityGatePolicy
 ) {
 }

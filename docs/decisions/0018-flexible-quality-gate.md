@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-12-11
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: GitHub Issue #46, #45
 > AI assistance: 이 문서의 초안은 LLM의 도움으로 작성되었으며 사람의 검토가 필요합니다.
@@ -70,7 +70,7 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
 - 지표 값은 판정과 관계없이 항상 계산해 저장하고 공개한다.
 - 값을 측정할 수 없으면 `null`이다. 측정할 수 없는 경우는 두 가지다.
   - 분모가 0이다. 예: 평가 가능한 Assertion이 없다.
-  - 실행이 시작되지 않았다. `executionOutcome = ERROR`, 즉 대상 준비 실패로 아무것도 실행하지 않은 Run이다. 이때는 세 지표가 모두 `null`이다.
+  - 실행이 시작되지 않았다. 대상 준비 실패로 아무것도 실행하지 않은 Run이며, 이때는 세 지표가 모두 `null`이다. 실행했지만 성공이 0건이어서 `executionOutcome = ERROR`인 Run은 지표를 계산한다.
 - 지표별 `passed`는 반영 지표이고 값이 있을 때만 `value >= threshold`다. 그 밖에는 `null`이다. 반올림하지 않는다.
 
 ### 판정 규칙
@@ -159,7 +159,7 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
 - 판정 규칙 단위 테스트:
   - 반영 조합 7가지
   - 각 지표가 계산 불가인 경우
-  - `ERROR` Run
+  - `ERROR` Run: 대상 준비 실패는 세 지표가 `null`, 실행했지만 성공이 0건인 Run은 지표를 계산
   - 경계값(`value == threshold`)
   - FAIL이 `NOT_EVALUATED`보다 우선하는지
 - 정책 검증 테스트: 반영 0개, 반영인데 기준값 없음, 반영하지 않는데 기준값 있음, 범위 밖 값

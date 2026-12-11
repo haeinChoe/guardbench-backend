@@ -10,6 +10,8 @@ import com.guardbench.evaluation.application.port.out.LoadTestRunExecutionFactsP
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts;
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts.SnapshotExecutionFact;
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts.TargetExecutionFact;
+import com.guardbench.evaluation.domain.QualityGateCriteria;
+import com.guardbench.evaluation.domain.QualityGateCriterion;
 import com.guardbench.testrun.application.TestRunFinalizationFacade;
 import com.guardbench.testrun.application.TestRunFinalizationFacts;
 
@@ -59,10 +61,20 @@ class TestRunFinalizationIntegrationAdapter implements LoadTestRunExecutionFacts
                 source.testRunStatus(),
                 source.testCaseCount(),
                 source.evaluatorReference(),
-                source.assertionPassRateThreshold(),
-                source.executionSuccessRateThreshold(),
+                toEvaluationCriteria(source.qualityGatePolicy()),
                 snapshotFacts
         );
+    }
+
+    private static QualityGateCriteria toEvaluationCriteria(TestRunFinalizationFacts.QualityGatePolicyFact source) {
+        return new QualityGateCriteria(
+                toEvaluationCriterion(source.assertionPassRate()),
+                toEvaluationCriterion(source.executionSuccessRate()),
+                toEvaluationCriterion(source.responseReceiptRate()));
+    }
+
+    private static QualityGateCriterion toEvaluationCriterion(TestRunFinalizationFacts.MetricPolicyFact source) {
+        return new QualityGateCriterion(source.gating(), source.threshold());
     }
 
     private static SnapshotExecutionFact toEvaluationSnapshotFact(
@@ -76,6 +88,7 @@ class TestRunFinalizationIntegrationAdapter implements LoadTestRunExecutionFacts
 
     private static TargetExecutionFact toEvaluationTargetFact(
             TestRunFinalizationFacts.TargetExecutionFact source) {
-        return new TargetExecutionFact(source.terminal(), source.statusCode(), source.actionCode());
+        return new TargetExecutionFact(
+                source.terminal(), source.statusCode(), source.actionCode(), source.responseReceived());
     }
 }

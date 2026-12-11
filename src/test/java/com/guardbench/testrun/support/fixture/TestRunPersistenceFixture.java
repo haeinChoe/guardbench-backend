@@ -53,8 +53,10 @@ public final class TestRunPersistenceFixture {
         jdbcTemplate.update(
                 """
                 INSERT INTO test_run(id, test_suite_id, status, test_case_count, processed_test_case_count,
-                    target_reference_id, evaluator_reference_id, created_at, updated_at)
-                VALUES (?, ?, 'QUEUED', ?, 0, ?, ?, ?, ?)
+                    target_reference_id, evaluator_reference_id, created_at, updated_at,
+                    assertion_gating, assertion_pass_rate_threshold,
+                    execution_gating, execution_success_rate_threshold, response_receipt_gating)
+                VALUES (?, ?, 'QUEUED', ?, 0, ?, ?, ?, ?, TRUE, 0.95, TRUE, 0.95, FALSE)
                 """,
                 testRunId,
                 testSuiteId,

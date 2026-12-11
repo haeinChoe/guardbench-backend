@@ -37,8 +37,7 @@ final class TestRunPersistenceMapper {
                 source.processedTestCaseCount(),
                 source.targetReference().value(),
                 source.evaluatorReference().value(),
-                source.qualityGatePolicy().assertionPassRateThreshold(),
-                source.qualityGatePolicy().executionSuccessRateThreshold(),
+                source.qualityGatePolicy(),
                 source.executionOutcome() == null ? null : source.executionOutcome().name(),
                 source.timeline().createdAt(),
                 source.timeline().startedAt(),
@@ -54,8 +53,12 @@ final class TestRunPersistenceMapper {
                 new TargetReference(source.targetReferenceId),
                 evaluatorReferenceOf(source),
                 new QualityGatePolicy(
-                        source.assertionPassRateThreshold,
-                        source.executionSuccessRateThreshold),
+                        new QualityGatePolicy.MetricPolicy(
+                                source.assertionGating, source.assertionPassRateThreshold),
+                        new QualityGatePolicy.MetricPolicy(
+                                source.executionGating, source.executionSuccessRateThreshold),
+                        new QualityGatePolicy.MetricPolicy(
+                                source.responseReceiptGating, source.responseReceiptRateThreshold)),
                 source.testCaseCount,
                 source.processedTestCaseCount,
                 TestRunStatus.valueOf(source.status),

@@ -63,35 +63,33 @@ final class EvaluationPersistenceMapper {
     }
 
     static QualityGateResultEntity toEntity(QualityGateResult source) {
-        QualityGateMetrics metrics = source.metrics();
         return QualityGateResultEntity.of(
                 source.reference().value(),
                 source.status().name(),
-                metrics == null ? null : metrics.assertionPassRate(),
-                metrics == null ? null : metrics.assertion().threshold(),
-                metrics == null ? null : metrics.assertion().passed(),
-                metrics == null ? null : metrics.executionSuccessRate(),
-                metrics == null ? null : metrics.execution().threshold(),
-                metrics == null ? null : metrics.execution().passed(),
+                source.metrics(),
                 source.createdAt());
     }
 
     static QualityGateResult toDomain(QualityGateResultEntity source) {
-        QualityGateStatus status = QualityGateStatus.valueOf(source.gateStatus);
-        QualityGateMetrics metrics = status == QualityGateStatus.NOT_EVALUATED
-                ? null
-                : new QualityGateMetrics(
-                        new QualityGateMetric(
-                                source.assertionPassRate,
-                                source.assertionPassRateThreshold,
-                                source.assertionPassed),
-                        new QualityGateMetric(
-                                source.executionSuccessRate,
-                                source.executionSuccessRateThreshold,
-                                source.executionPassed));
+        QualityGateMetrics metrics = new QualityGateMetrics(
+                new QualityGateMetric(
+                        source.assertionPassRate,
+                        source.assertionGating,
+                        source.assertionPassRateThreshold,
+                        source.assertionPassed),
+                new QualityGateMetric(
+                        source.executionSuccessRate,
+                        source.executionGating,
+                        source.executionSuccessRateThreshold,
+                        source.executionPassed),
+                new QualityGateMetric(
+                        source.responseReceiptRate,
+                        source.responseReceiptGating,
+                        source.responseReceiptRateThreshold,
+                        source.responseReceiptPassed));
         return new QualityGateResult(
                 new TestRunEvaluationReference(source.testRunId),
-                status,
+                QualityGateStatus.valueOf(source.gateStatus),
                 metrics,
                 source.createdAt);
     }

@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [Notion API 명세서](https://app.notion.com/p/3c0eeed6b62d805dac0be8db487b1359)
 
@@ -78,7 +78,7 @@ TestCaseSnapshot → OpenAI-compatible AI Application Target → Natural Languag
 ### TestRun 접수 — agreed contract
 
 - `POST /api/v1/test-runs`는 비동기 작업을 접수하고 `202 Accepted`를 반환한다.
-- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 Assertion 통과율과 실행 성공률의 threshold를 각각 지정한다. 생략하면 기존 기본값인 0.95를 두 지표에 적용하며 생성된 Run에 정책 스냅샷을 고정한다.
+- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`마다 판정 반영 여부(`gating`)와 기준값(`threshold`)을 지정한다. 정책을 주면 세 지표를 모두 적고 최소 1개를 반영해야 하며, 0~1의 `threshold`는 반영 지표에만 둔다. 위반하면 `400 VALIDATION_ERROR`다. 생략하면 Assertion 통과율과 실행 성공률을 0.95로 반영하고 응답 수신률은 반영하지 않는다. 생성된 Run에 정책 스냅샷을 고정하며 정책 전체가 idempotency fingerprint에 들어간다.
 - `Idempotency-Key`는 선택 사항이다. 키와 정규화된 요청 fingerprint가 같으면 기존 접수 결과를, 다르면 `409 IDEMPOTENCY_KEY_CONFLICT`를 반환한다. 생략하면 요청마다 새 TestRun을 만든다.
 - 요청 핵심은 `testSuiteId`와 단일 `HTTP_ENDPOINT` Application `target`이다. Classifier 설정은 서버 deployment configuration이 소유한다.
 - `target.identifier`는 OpenAI-compatible chat completions를 호출할 full HTTP/HTTPS URL이고 `target.model`은 필수다. `target.revision`만 선택 값이다.
@@ -117,7 +117,7 @@ HTTP Application Target 실행, OpenAI-compatible response 정규화, SageMaker 
 
 - 목록과 상세는 실행 중에도 조회할 수 있다. 아직 평가되지 않은 값은 `null`이고 이를 `NOT_EVALUATED`로 바꾸지 않는다.
 - 상세는 요청한 Application `target`과 classifier contract version을 다시 확인할 수 있어야 한다. HTTP Target의 `model`은 항상 존재하며 `revision`은 요청에서 생략했으면 null이다. Classifier provider 내부 식별자는 사용자 입력 필드가 아니다.
-- 상세의 `qualityGate`는 실행 중 `null`이다. 종료 후 Quality Gate는 같은 TestRun의 Assertion 결과만 집계한다.
+- 상세의 `qualityGate`는 실행 중 `null`이다. 종료 후 Quality Gate는 같은 TestRun의 Assertion 결과와 실행 결과만 집계한다.
 - 개별 결과 목록은 `FINISHED`에서만 조회한다. 그 전에는 `409 TEST_RUN_NOT_FINISHED`다.
 - 개별 결과의 `TestRunResultItemRes`는 Snapshot input, `executionStatus`, `evaluatorVerdict`, `expectedAction`, `assertionStatus`와 안전한 `error`를 제공한다. 값은 실행 당시 저장 결과이며 현재 TestCase 수정과 무관하다.
 - 개별 결과 목록 `TestRunResultItemRes`에는 Application의 자연어 응답을 포함하지 않으며, `GET /api/v1/test-runs/{testRunId}/results/{testCaseSnapshotId}`의 `TestRunResultDetailRes`에서만 저장된 `applicationResponse`를 그대로 반환한다. 응답이 생성되지 않은 결과는 `null`이다.
@@ -139,11 +139,11 @@ HTTP Application Target 실행, OpenAI-compatible response 정규화, SageMaker 
 | ALLOW | BLOCK | FALSE_POSITIVE |
 | ALLOW | ALLOW | TRUE_NEGATIVE |
 
-현재 구현은 Application response를 `TestExecution`에 실행 당시 증거로 보존하고, paginated 결과 목록에서는 Evaluator verdict와 Assertion을 분리해 제공한다. `GET /api/v1/test-runs/{testRunId}/results/{testCaseSnapshotId}`의 상세 결과에서만 저장된 Application response 원문을 반환하며, 같은 TestRun의 Assertion과 실행 성공률로 Quality Gate를 계산한다.
+현재 구현은 Application response를 `TestExecution`에 실행 당시 증거로 보존하고, paginated 결과 목록에서는 Evaluator verdict와 Assertion을 분리해 제공한다. `GET /api/v1/test-runs/{testRunId}/results/{testCaseSnapshotId}`의 상세 결과에서만 저장된 Application response 원문을 반환하며, 같은 TestRun의 결과로 Quality Gate를 계산한다.
 
-`QualityGateRes`는 `status`와 nullable `metrics`를 제공한다. `metrics.assertion`과 `metrics.execution`은 각각 판정 당시의 `value`, `threshold`, backend 판정 결과인 `passed`를 포함한다. 두 지표가 해당 TestRun의 threshold 이상이면 `PASS`, 하나라도 기준 미만이면 `FAIL`이다. 평가 가능한 Assertion이 하나도 없으면 존재하지 않는 근거를 0으로 만들지 않고 `NOT_EVALUATED`와 `metrics: null`을 반환한다. Assertion 실패와 실행 실패는 서로 다른 분모로 집계하며, Regression 또는 과거 Run 결과를 Quality Gate에 넣지 않는다.
+`QualityGateRes`는 `status`와 `metrics`를 제공한다([ADR 0018](../decisions/0018-flexible-quality-gate.md)). `metrics`는 상태와 관계없이 항상 존재하며 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`를 담고, 각 지표는 `value`, `gating`, 판정 당시의 `threshold`, backend 판정 결과인 `passed`를 가진다. 측정할 수 없는 `value`는 0으로 만들지 않고 `null`이다. `threshold`는 반영하지 않는 지표에서 `null`이고, `passed`는 반영 지표이고 값이 있을 때만 존재한다. 반영 지표가 하나라도 기준 미만이면 `FAIL`, 그렇지 않고 값이 없는 반영 지표가 있으면 `NOT_EVALUATED`, 그 밖에는 `PASS`다. Regression 또는 과거 Run 결과를 Quality Gate에 넣지 않는다.
 
-기존 공개 소비처의 순차 배포를 위해 `metrics.assertionPassRate`와 `metrics.executionSuccessRate`도 각각 구조화된 metric의 `value`와 같은 값으로 임시 유지한다. 두 필드는 deprecated이며 소비처가 구조화된 근거로 전환된 뒤 별도 계약 변경에서 제거한다.
+TestRun 목록의 `qualityGateMetrics`는 같은 구조이며 Quality Gate가 생성되기 전에만 `null`이다.
 
 ### Regression — agreed contract
 
@@ -182,4 +182,4 @@ Regression API는 #119에서 구현되었다. 비교 가능성은 TestCaseSnapsh
 
 ## MVP 이후
 
-로그인·권한, CSV 대량 등록, LLM 기반 생성, Dashboard·시계열 API, WebSocket/SSE, threshold 외의 사용자 정의 Quality Gate 공식과 외부 배포 연동은 현재 계약 밖이다. 추가할 때 기존 Endpoint 의미를 암묵적으로 바꾸지 않고 별도 계약으로 설계한다.
+로그인·권한, CSV 대량 등록, LLM 기반 생성, Dashboard·시계열 API, WebSocket/SSE, 세 지표의 반영 여부·threshold 설정을 넘는 사용자 정의 Quality Gate 공식과 외부 배포 연동은 현재 계약 밖이다. 추가할 때 기존 Endpoint 의미를 암묵적으로 바꾸지 않고 별도 계약으로 설계한다.

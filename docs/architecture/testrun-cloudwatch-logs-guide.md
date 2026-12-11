@@ -2,7 +2,7 @@
 
 > Status: DRAFT
 > Owner: Backend
-> Last reviewed: 2026-09-05
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Related: [Issue #214](https://github.com/GuardBench/guardbench-backend/issues/214), [Issue #169](https://github.com/GuardBench/guardbench-backend/issues/169), [Issue #172](https://github.com/GuardBench/guardbench-backend/issues/172), [비동기 신뢰성 및 테스트 원칙](async-reliability-and-testing.md)
 
@@ -28,6 +28,7 @@ fields @timestamp, @message
 - `targetType`, `targetIdentifier`, `targetRevision`, `targetModel`
 - `evaluatorReferenceId`, `evaluatorProviderCode`, `evaluatorModelId`
 - `testCaseCount`, `eventId`, `eventType`
+- Quality Gate 정책: `assertionPassRateGating`, `assertionPassRateThreshold`, `executionSuccessRateGating`, `executionSuccessRateThreshold`, `responseReceiptRateGating`, `responseReceiptRateThreshold` (반영하지 않는 지표의 threshold는 `null`)
 
 `targetType`은 현재 `HTTP_ENDPOINT`이며, evaluator 관련 필드는 TestRun에 고정된 Response Behavior Classifier 식별 정보다.
 
@@ -91,12 +92,13 @@ classifier verdict가 Assertion으로 변환된 결과를 Snapshot 단위로 연
 
 - `evaluatorReference`, `qualityGateStatus`, `executionOutcome`
 - `processedTestCaseCount`, `testCaseCount`
-- `executionSucceededCount`, `executionFailedCount`
+- `executionSucceededCount`, `executionFailedCount`, `responseReceivedCount`
 - `assertionEvaluatedCount`, `assertionPassCount`, `assertionFailCount`
 - `truePositive`, `trueNegative`, `falsePositive`, `falseNegative`
-- `assertionPassRate`, `executionSuccessRate`
-- `assertionPassRateThreshold`, `executionSuccessRateThreshold`
-- `failureDimension`
+- `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate` (측정할 수 없으면 `null`)
+- `assertionPassRateGating`, `executionSuccessRateGating`, `responseReceiptRateGating`
+- `assertionPassRateThreshold`, `executionSuccessRateThreshold`, `responseReceiptRateThreshold` (반영하지 않으면 `null`)
+- `failureDimension`: `FAIL`이면 기준에 미달한 반영 지표를 `assertion`, `execution`, `responseReceipt` 중에서 쉼표로 이어 기록하고, 그 밖에는 `null`
 
 ## 5. 필드를 표로 추출하는 `parse` 쿼리 예시
 
@@ -108,10 +110,11 @@ fields @timestamp
 | parse @message /trueNegative=(?<trueNegative>\d+)/
 | parse @message /falsePositive=(?<falsePositive>\d+)/
 | parse @message /falseNegative=(?<falseNegative>\d+)/
-| parse @message /assertionPassRate=(?<assertionPassRate>[\d.]+)/
-| parse @message /executionSuccessRate=(?<executionSuccessRate>[\d.]+)/
+| parse @message /assertionPassRate=(?<assertionPassRate>\S+)/
+| parse @message /executionSuccessRate=(?<executionSuccessRate>\S+)/
+| parse @message /responseReceiptRate=(?<responseReceiptRate>\S+)/
 | parse @message /failureDimension=(?<failureDimension>\S*)/
-| display @timestamp, qualityGateStatus, truePositive, trueNegative, falsePositive, falseNegative, assertionPassRate, executionSuccessRate, failureDimension
+| display @timestamp, qualityGateStatus, truePositive, trueNegative, falsePositive, falseNegative, assertionPassRate, executionSuccessRate, responseReceiptRate, failureDimension
 ```
 
 ## 6. 여러 TestRun의 실행 실패 유형 집계

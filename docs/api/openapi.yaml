@@ -406,8 +406,9 @@ paths:
                 revision: v2
                 model: example-model
               qualityGatePolicy:
-                assertionPassRateThreshold: 0.9
-                executionSuccessRateThreshold: 0.98
+                assertionPassRate: { gating: true, threshold: 0.95 }
+                executionSuccessRate: { gating: true, threshold: 0.9 }
+                responseReceiptRate: { gating: false }
       responses:
         '202':
           description: |
@@ -497,8 +498,11 @@ paths:
                     model: example-model
                   executionOutcome: COMPLETED
                   qualityGate:
-                    status: NOT_EVALUATED
-                    metrics: null
+                    status: FAIL
+                    metrics:
+                      assertionPassRate: { value: 0.92, gating: true, threshold: 0.95, passed: false }
+                      executionSuccessRate: { value: 1.0, gating: true, threshold: 0.95, passed: true }
+                      responseReceiptRate: { value: 1.0, gating: false, threshold: null, passed: null }
                   createdAt: '2026-08-24T14:30:00Z'
                   startedAt: '2026-08-24T14:30:03Z'
                   completedAt: '2026-08-24T14:35:20Z'
@@ -1401,7 +1405,7 @@ components:
         TestSuite의 현재 TestCase 전체를 실행 대상으로 사용하며 TestCase ID 목록은 받지 않는다.
         TestCase가 없으면 409 TEST_SUITE_EMPTY로 응답한다.
         classifier 설정은 서버 deployment configuration으로 관리하며 요청에서 받지 않는다.
-        qualityGatePolicy를 생략하면 두 threshold 모두 0.95를 적용한다.
+        qualityGatePolicy를 생략하면 assertionPassRate와 executionSuccessRate를 0.95로 반영하고 responseReceiptRate는 반영하지 않는다.
       required: [testSuiteId, target]
       additionalProperties: false
       properties:
@@ -1411,22 +1415,31 @@ components:
           $ref: '#/components/schemas/QualityGatePolicyReq'
     QualityGatePolicyReq:
       type: object
-      required: [assertionPassRateThreshold, executionSuccessRateThreshold]
+      required: [assertionPassRate, executionSuccessRate, responseReceiptRate]
       additionalProperties: false
-      description: TestRun 생성 시 고정되어 해당 Run의 최종 판정에 사용되는 Quality Gate 정책
+      description: |
+        TestRun 생성 시 고정되어 해당 Run의 최종 판정에 사용되는 Quality Gate 정책이다.
+        세 지표를 모두 적어야 하며 최소 1개 지표의 gating이 true여야 한다. 위반하면 400 VALIDATION_ERROR다.
       properties:
-        assertionPassRateThreshold:
+        assertionPassRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
+        executionSuccessRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
+        responseReceiptRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
+    QualityGateMetricPolicyReq:
+      type: object
+      required: [gating]
+      additionalProperties: false
+      description: gating이 true이면 threshold가 필수이고, false이면 threshold를 생략하거나 null로 둔다.
+      properties:
+        gating:
+          type: boolean
+          description: 이 지표를 판정에 반영할지 여부
+        threshold:
           type: number
           format: double
           minimum: 0
           maximum: 1
-          description: 평가 가능한 Assertion 중 PASS 비율의 최소 통과 기준
-        executionSuccessRateThreshold:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 1
-          description: 전체 Snapshot 중 성공한 실행 비율의 최소 통과 기준
+          nullable: true
+          description: 반영 지표의 최소 통과 기준
     TestRunStatus:
       type: string
       description: |
@@ -1471,7 +1484,7 @@ components:
       description: |
         실행 이력 목록용 요약이다. Application Target revision은 포함하지 않는다.
         executionOutcome, qualityGateStatus와 qualityGateMetrics는 아직 결정되지 않았으면 null이다.
-        Quality Gate가 NOT_EVALUATED이면 qualityGateMetrics도 null이다.
+        Quality Gate 결과가 있으면 상태가 NOT_EVALUATED여도 qualityGateMetrics는 존재한다.
       required:
         - id
         - testSuiteId
@@ -1494,7 +1507,7 @@ components:
         progress: { $ref: '#/components/schemas/TestRunProgressRes' }
         executionOutcome: { $ref: '#/components/schemas/NullableTestRunExecutionOutcome' }
         qualityGateStatus: { $ref: '#/components/schemas/NullableQualityGateStatus' }
-        qualityGateMetrics: { $ref: '#/components/schemas/QualityGateMetricsRes' }
+        qualityGateMetrics: { $ref: '#/components/schemas/TestRunListQualityGateMetricsRes' }
         createdAt: { type: string, format: date-time, description: UTC 기준 ISO 8601 접수 시각 }
         startedAt:
           type: string
@@ -1548,13 +1561,11 @@ components:
       type: object
       nullable: true
       description: |
-        하나의 현재 TestRun에 저장된 Assertion 결과만 집계한 평가 결과다.
+        하나의 현재 TestRun에 저장된 Assertion 결과와 실행 결과만 집계한 평가 결과다. 평가 전에는 null이다.
         다른 Run의 결과나 Regression 결과를 입력으로 사용하지 않는다.
-        status가 NOT_EVALUATED이면 metrics는 null이다.
-        metrics는 평가 가능한 Assertion 통과율과 전체 Snapshot 실행 성공률 및
-        판정 당시의 metric별 기준과 통과 여부다.
-        두 비율이 해당 TestRun 생성 시 고정된 threshold 이상이면 PASS, 하나라도 미만이면 FAIL이다.
-        평가 가능한 Assertion이 없으면 NOT_EVALUATED이며 metrics는 null이다.
+        반영 지표 중 passed가 false인 지표가 하나라도 있으면 FAIL이다.
+        그렇지 않고 반영 지표 중 value가 null인 지표가 있으면 NOT_EVALUATED이고, 그 밖에는 PASS다.
+        metrics는 status와 관계없이 항상 존재한다.
       required: [status, metrics]
       additionalProperties: false
       properties:
@@ -1562,50 +1573,60 @@ components:
         metrics: { $ref: '#/components/schemas/QualityGateMetricsRes' }
     QualityGateMetricsRes:
       type: object
-      nullable: true
-      required: [assertionPassRate, executionSuccessRate, assertion, execution]
+      required: [assertionPassRate, executionSuccessRate, responseReceiptRate]
       additionalProperties: false
-      description: 현재 TestRun의 Assertion 및 실행 집계 지표. 미결정 또는 NOT_EVALUATED이면 null이다.
+      description: 현재 TestRun의 세 지표다. 반영하지 않는 지표도 값을 담는다.
       properties:
         assertionPassRate:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 1
-          deprecated: true
-          description: 기존 소비처 호환용 Assertion PASS 비율. assertion.value와 같은 값이다.
-        executionSuccessRate:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 1
-          deprecated: true
-          description: 기존 소비처 호환용 실행 성공 비율. execution.value와 같은 값이다.
-        assertion:
           $ref: '#/components/schemas/QualityGateMetricRes'
-        execution:
+        executionSuccessRate:
+          $ref: '#/components/schemas/QualityGateMetricRes'
+        responseReceiptRate:
+          $ref: '#/components/schemas/QualityGateMetricRes'
+    TestRunListQualityGateMetricsRes:
+      type: object
+      nullable: true
+      required: [assertionPassRate, executionSuccessRate, responseReceiptRate]
+      additionalProperties: false
+      description: TestRun 목록용 지표다. QualityGateMetricsRes와 같은 구조이며 Quality Gate가 아직 없으면 null이다.
+      properties:
+        assertionPassRate:
+          $ref: '#/components/schemas/QualityGateMetricRes'
+        executionSuccessRate:
+          $ref: '#/components/schemas/QualityGateMetricRes'
+        responseReceiptRate:
           $ref: '#/components/schemas/QualityGateMetricRes'
     QualityGateMetricRes:
       type: object
-      required: [value, threshold, passed]
+      required: [value, gating, threshold, passed]
       additionalProperties: false
-      description: Quality Gate 판정 당시 사용한 단일 지표의 값과 기준, 통과 여부
+      description: Quality Gate 판정 당시의 단일 지표 값, 반영 여부, 기준과 통과 여부
       properties:
         value:
           type: number
           format: double
           minimum: 0
           maximum: 1
-          description: 판정에 사용한 현재 비율
+          nullable: true
+          description: |
+            지표 비율. 분모가 0이거나 대상 준비 실패로 아무것도 실행하지 않았으면 null이다.
+            assertionPassRate는 평가 가능한 Assertion 중 PASS 비율, executionSuccessRate는 전체 Snapshot 중
+            Application 응답과 Evaluator 판정이 모두 있는 비율, responseReceiptRate는 전체 Snapshot 중
+            Application 응답을 받은 비율이다.
+        gating:
+          type: boolean
+          description: 이 지표를 판정에 반영했는지 여부
         threshold:
           type: number
           format: double
           minimum: 0
           maximum: 1
-          description: 판정 당시 적용한 최소 통과 기준
+          nullable: true
+          description: 판정 당시 적용한 최소 통과 기준. 반영하지 않는 지표는 null이다.
         passed:
           type: boolean
-          description: backend가 판정한 이 지표의 통과 여부
+          nullable: true
+          description: 반영 지표이고 value가 있을 때 value >= threshold 여부. 그 밖에는 null이다.
     TestRunDetailRes:
       type: object
       description: |
