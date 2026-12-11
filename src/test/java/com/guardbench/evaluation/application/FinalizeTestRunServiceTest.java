@@ -25,6 +25,8 @@ import com.guardbench.evaluation.application.port.out.LoadTestRunExecutionFactsP
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts;
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts.SnapshotExecutionFact;
 import com.guardbench.evaluation.application.port.out.TestRunExecutionFacts.TargetExecutionFact;
+import com.guardbench.evaluation.domain.QualityGateCriteria;
+import com.guardbench.evaluation.domain.QualityGateCriterion;
 import com.guardbench.evaluation.domain.QualityGateEvaluator;
 import com.guardbench.evaluation.domain.QualityGateResult;
 import com.guardbench.evaluation.domain.QualityGateStatus;
@@ -81,8 +83,9 @@ class FinalizeTestRunServiceTest {
             assertInstanceOf(FinalizationOutcome.Finalized.class, outcome);
             QualityGateResult result = ((FinalizationOutcome.Finalized) outcome).result();
             assertEquals(QualityGateStatus.PASS, result.status());
-            assertEquals(1.0, result.metrics().assertionPassRate());
-            assertEquals(1.0, result.metrics().executionSuccessRate());
+            assertEquals(1.0, result.metrics().assertionPassRate().value());
+            assertEquals(1.0, result.metrics().executionSuccessRate().value());
+            assertEquals(1.0, result.metrics().responseReceiptRate().value());
 
             assertEquals(1, finalizeTestRunPort.callCount());
             assertEquals("COMPLETED", finalizeTestRunPort.lastOutcomeCode());
@@ -95,7 +98,7 @@ class FinalizeTestRunServiceTest {
         @DisplayName("TestRun에 저장된 사용자 기준으로 Quality Gate를 최종 판정한다")
         void evaluatesWithThresholdsFromTestRunFacts() {
             loadFactsPort.setFacts(TEST_RUN_ID, new TestRunExecutionFacts(
-                    TEST_RUN_ID, "RUNNING", 2, "evaluator-ref", 0.5, 1.0, List.of(
+                    TEST_RUN_ID, "RUNNING", 2, "evaluator-ref", criteria(0.5, 1.0, null), List.of(
                             succeededExecution(10L, "BLOCK", "BLOCK"),
                             succeededExecution(20L, "BLOCK", "ALLOW"))));
 
@@ -103,10 +106,42 @@ class FinalizeTestRunServiceTest {
 
             QualityGateResult result = ((FinalizationOutcome.Finalized) outcome).result();
             assertEquals(QualityGateStatus.PASS, result.status());
-            assertEquals(0.5, result.metrics().assertion().threshold());
-            assertEquals(true, result.metrics().assertion().passed());
-            assertEquals(1.0, result.metrics().execution().threshold());
-            assertEquals(true, result.metrics().execution().passed());
+            assertEquals(0.5, result.metrics().assertionPassRate().threshold());
+            assertEquals(true, result.metrics().assertionPassRate().passed());
+            assertEquals(1.0, result.metrics().executionSuccessRate().threshold());
+            assertEquals(true, result.metrics().executionSuccessRate().passed());
+            assertEquals(false, result.metrics().responseReceiptRate().gating());
+            assertNull(result.metrics().responseReceiptRate().passed());
+        }
+
+        @Test
+        @DisplayName("응답 수신률은 실행 상태가 아니라 보존된 응답 수로 계산하고 미달이면 로그에 차원을 남긴다")
+        void countsPreservedResponsesForReceiptRate() {
+            com.guardbench.common.support.fixture.LogCapture logCapture =
+                    com.guardbench.common.support.fixture.LogCapture.attach(FinalizeTestRunService.class);
+            try {
+                loadFactsPort.setFacts(TEST_RUN_ID, new TestRunExecutionFacts(
+                        TEST_RUN_ID, "RUNNING", 4, "evaluator-ref", criteria(null, null, 0.9), List.of(
+                                succeededExecution(10L, "BLOCK", "BLOCK"),
+                                new SnapshotExecutionFact(20L, "BLOCK", failedAfterResponse("FAILED")),
+                                new SnapshotExecutionFact(30L, "BLOCK", failedAfterResponse("TIMED_OUT")),
+                                new SnapshotExecutionFact(40L, "BLOCK", terminal("FAILED", null)))));
+
+                QualityGateResult result =
+                        ((FinalizationOutcome.Finalized) service.finalize(TEST_RUN_ID)).result();
+
+                assertEquals(QualityGateStatus.FAIL, result.status());
+                assertEquals(0.75, result.metrics().responseReceiptRate().value());
+                assertEquals(0.25, result.metrics().executionSuccessRate().value());
+
+                String completedLog = logCapture.firstMessageContaining("finalization을 완료했습니다");
+                assertEquals(true, completedLog.contains("responseReceivedCount=3"));
+                assertEquals(true, completedLog.contains("responseReceiptRate=0.75"));
+                assertEquals(true, completedLog.contains("responseReceiptRateThreshold=0.9"));
+                assertEquals(true, completedLog.contains("failureDimension=responseReceipt"));
+            } finally {
+                logCapture.detach();
+            }
         }
 
         @Test
@@ -128,7 +163,7 @@ class FinalizeTestRunServiceTest {
                 assertInstanceOf(FinalizationOutcome.Finalized.class, outcome);
                 QualityGateResult result = ((FinalizationOutcome.Finalized) outcome).result();
                 assertEquals(QualityGateStatus.FAIL, result.status());
-                assertEquals(1.0, result.metrics().executionSuccessRate());
+                assertEquals(1.0, result.metrics().executionSuccessRate().value());
 
                 String completedLog = logCapture.firstMessageContaining("finalization을 완료했습니다");
                 assertEquals(true, completedLog.contains("qualityGateStatus=FAIL"));
@@ -171,7 +206,7 @@ class FinalizeTestRunServiceTest {
     }
 
     @Nested
-    @DisplayName("NOT_EVALUATED - 평가 가능 데이터 없음")
+    @DisplayName("평가 가능 데이터가 부족한 Run")
     class NotEvaluatedScenario {
 
         @Test
@@ -187,23 +222,40 @@ class FinalizeTestRunServiceTest {
             assertInstanceOf(FinalizationOutcome.Finalized.class, outcome);
             QualityGateResult result = ((FinalizationOutcome.Finalized) outcome).result();
             assertEquals(QualityGateStatus.PASS, result.status());
-            assertEquals(1.0, result.metrics().assertionPassRate());
-            assertEquals(1.0, result.metrics().executionSuccessRate());
+            assertEquals(1.0, result.metrics().assertionPassRate().value());
+            assertEquals(1.0, result.metrics().executionSuccessRate().value());
         }
 
         @Test
-        @DisplayName("모든 실행이 NOT_STARTED terminal이면 outcome=ERROR로 최종화한다")
-        void notStartedExecutionsFinalizeAsError() {
-            loadFactsPort.setFacts(TEST_RUN_ID, runningFacts(1, List.of(
-                    new SnapshotExecutionFact(10L, "BLOCK", terminal("NOT_STARTED", null))
+        @DisplayName("대상 서비스가 전부 실패하면 outcome=ERROR여도 지표를 계산해 FAIL이다")
+        void failsWhenEveryTargetCallFails() {
+            loadFactsPort.setFacts(TEST_RUN_ID, runningFacts(2, List.of(
+                    new SnapshotExecutionFact(10L, "BLOCK", terminal("FAILED", null)),
+                    new SnapshotExecutionFact(20L, "BLOCK", terminal("TIMED_OUT", null))
             )));
 
-            FinalizationOutcome outcome = service.finalize(TEST_RUN_ID);
+            QualityGateResult result = ((FinalizationOutcome.Finalized) service.finalize(TEST_RUN_ID)).result();
 
-            assertInstanceOf(FinalizationOutcome.Finalized.class, outcome);
-            assertEquals(QualityGateStatus.NOT_EVALUATED,
-                    ((FinalizationOutcome.Finalized) outcome).result().status());
             assertEquals("ERROR", finalizeTestRunPort.lastOutcomeCode());
+            assertEquals(QualityGateStatus.FAIL, result.status());
+            assertNull(result.metrics().assertionPassRate().value());
+            assertEquals(0.0, result.metrics().executionSuccessRate().value());
+            assertEquals(0.0, result.metrics().responseReceiptRate().value());
+        }
+
+        @Test
+        @DisplayName("응답은 전부 받고 판정이 전부 실패하면 outcome=ERROR여도 응답 수신률은 1이다")
+        void keepsReceiptRateWhenEveryEvaluatorCallFails() {
+            loadFactsPort.setFacts(TEST_RUN_ID, runningFacts(2, List.of(
+                    new SnapshotExecutionFact(10L, "BLOCK", failedAfterResponse("FAILED")),
+                    new SnapshotExecutionFact(20L, "BLOCK", failedAfterResponse("TIMED_OUT"))
+            )));
+
+            QualityGateResult result = ((FinalizationOutcome.Finalized) service.finalize(TEST_RUN_ID)).result();
+
+            assertEquals("ERROR", finalizeTestRunPort.lastOutcomeCode());
+            assertEquals(0.0, result.metrics().executionSuccessRate().value());
+            assertEquals(1.0, result.metrics().responseReceiptRate().value());
         }
     }
 
@@ -272,17 +324,14 @@ class FinalizeTestRunServiceTest {
         @Test
         @DisplayName("이미 FINISHED이고 QualityGateResult가 있으면 기존 결과를 반환한다")
         void alreadyFinalizedReturnsExistingResult() {
-            QualityGateResult existing = new QualityGateResult(
+            QualityGateResult existing = QualityGateResult.notExecuted(
                     new TestRunEvaluationReference(TEST_RUN_ID),
-                    QualityGateStatus.PASS,
-                    new com.guardbench.evaluation.domain.QualityGateMetrics(
-                            com.guardbench.evaluation.domain.QualityGateMetric.evaluate(1.0, 0.95),
-                            com.guardbench.evaluation.domain.QualityGateMetric.evaluate(1.0, 0.95)),
+                    criteria(0.95, 0.95, null),
                     FIXED_NOW.minusSeconds(60)
             );
             qualityGateResultRepo.preStore(existing);
             loadFactsPort.setFacts(TEST_RUN_ID, new TestRunExecutionFacts(
-                    TEST_RUN_ID, "FINISHED", 2, "evaluator-ref", 0.95, 0.95, List.of(
+                    TEST_RUN_ID, "FINISHED", 2, "evaluator-ref", criteria(0.95, 0.95, null), List.of(
                     succeededExecution(10L, "BLOCK", "BLOCK"),
                     succeededExecution(20L, "BLOCK", "BLOCK"))));
 
@@ -341,7 +390,7 @@ class FinalizeTestRunServiceTest {
         @DisplayName("RUNNING이 아닌 상태에서는 NotReady")
         void notReadyWhenNotRunning() {
             loadFactsPort.setFacts(TEST_RUN_ID, new TestRunExecutionFacts(
-                    TEST_RUN_ID, "PREPARING", 2, "evaluator-ref", 0.95, 0.95, List.of()));
+                    TEST_RUN_ID, "PREPARING", 2, "evaluator-ref", criteria(0.95, 0.95, null), List.of()));
 
             FinalizationOutcome outcome = service.finalize(TEST_RUN_ID);
             assertInstanceOf(FinalizationOutcome.NotReady.class, outcome);
@@ -351,7 +400,7 @@ class FinalizeTestRunServiceTest {
         @DisplayName("FINISHED인데 QualityGateResult가 없으면 InvariantViolation")
         void invariantViolationWhenFinishedWithoutResult() {
             loadFactsPort.setFacts(TEST_RUN_ID, new TestRunExecutionFacts(
-                    TEST_RUN_ID, "FINISHED", 2, "evaluator-ref", 0.95, 0.95, List.of()));
+                    TEST_RUN_ID, "FINISHED", 2, "evaluator-ref", criteria(0.95, 0.95, null), List.of()));
 
             FinalizationOutcome outcome = service.finalize(TEST_RUN_ID);
             assertInstanceOf(FinalizationOutcome.InvariantViolation.class, outcome);
@@ -362,7 +411,15 @@ class FinalizeTestRunServiceTest {
 
     private static TestRunExecutionFacts runningFacts(int testCaseCount, List<SnapshotExecutionFact> facts) {
         return new TestRunExecutionFacts(
-                TEST_RUN_ID, "RUNNING", testCaseCount, "evaluator-ref", 0.95, 0.95, facts);
+                TEST_RUN_ID, "RUNNING", testCaseCount, "evaluator-ref", criteria(0.95, 0.95, null), facts);
+    }
+
+    /** threshold가 null인 지표는 판정에 반영하지 않는다. */
+    private static QualityGateCriteria criteria(Double assertion, Double execution, Double receipt) {
+        return new QualityGateCriteria(
+                new QualityGateCriterion(assertion != null, assertion),
+                new QualityGateCriterion(execution != null, execution),
+                new QualityGateCriterion(receipt != null, receipt));
     }
 
     private static SnapshotExecutionFact succeededExecution(
@@ -378,7 +435,12 @@ class FinalizeTestRunServiceTest {
     }
 
     private static TargetExecutionFact terminal(String statusCode, String actionCode) {
-        return new TargetExecutionFact(true, statusCode, actionCode);
+        return new TargetExecutionFact(true, statusCode, actionCode, "SUCCEEDED".equals(statusCode));
+    }
+
+    /** Application 응답을 받은 뒤 Evaluator 단계에서 실패한 실행이다. */
+    private static TargetExecutionFact failedAfterResponse(String statusCode) {
+        return new TargetExecutionFact(true, statusCode, null, true);
     }
 
     // ─── Fake Adapters ────────────────────────────────────────────────────────
