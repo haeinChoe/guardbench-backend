@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-08-25
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [GitHub Issue #28](https://github.com/GuardBench/guardbench-backend/issues/28)
 
@@ -11,6 +11,7 @@
 - Related Issue: #28
 - Superseded in part by: [ADR 0006](0006-independent-domain-contract-boundaries.md) — Evaluation Application의 TestRun Domain·Repository 직접 호출 구조
 - Superseded in part by: [ADR 0013](0013-response-behavior-classifier.md) — Quality Gate 입력과 Regression 분리
+- Superseded in part by: [ADR 0018](0018-flexible-quality-gate.md) — 판정 규칙과 `NOT_EVALUATED`의 metrics shape
 
 ## Context
 
@@ -33,8 +34,8 @@ commit되어 외부에서 관찰 가능한 상태에 다음 양방향 불변식�
 
 - `TestRun.status = FINISHED`이면 해당 `TestRunId`의 QualityGateResult가 정확히 하나 존재한다.
 - QualityGateResult가 존재하면 해당 TestRun은 `FINISHED`다.
-- 평가 가능한 결과가 있으면 Quality Gate는 `PASS` 또는 `FAIL`이다.
-- 평가 가능한 데이터가 없으면 결과를 생략하지 않고 `NOT_EVALUATED`와 `metrics = null`을 저장한다.
+- 평가 가능한 결과가 있으면 Quality Gate는 `PASS` 또는 `FAIL`이다. (ADR 0018로 대체)
+- 평가 가능한 데이터가 없으면 결과를 생략하지 않고 `NOT_EVALUATED`와 `metrics = null`을 저장한다. (ADR 0018로 대체: 결과를 생략하지 않는 원칙은 유지하고, 판정 규칙과 metrics는 [ADR 0018](0018-flexible-quality-gate.md)을 따른다.)
 - `FINISHED + qualityGate=null`과 `FINISHED 이전 + QualityGateResult 존재`를 유효한 저장 상태로 취급하지 않는다.
 
 트랜잭션 내부에서 어느 Aggregate를 먼저 변경하는지는 구현 상세다. commit 전 중간 상태가 다른 트랜잭션에 노출되지 않고 최종 commit에 두 Aggregate가 함께 포함되어야 한다.
@@ -102,7 +103,7 @@ QualityGateResult 저장과 TestRun의 `FINISHED` 전환은 하나의 PostgreSQL
 | --- | --- |
 | `quality_gate_result.test_run_id` PK | Run당 QualityGateResult를 최대 한 건으로 제한 |
 | TestRun FK | 존재하는 TestRun만 QualityGateResult가 참조하도록 보장 |
-| Quality Gate CHECK | `PASS/FAIL`의 전체 metrics와 `NOT_EVALUATED`의 null metrics shape 보장 |
+| Quality Gate CHECK | `PASS/FAIL`의 전체 metrics와 `NOT_EVALUATED`의 null metrics shape 보장 (ADR 0018로 대체) |
 | Evaluation Application 트랜잭션 | FINISHED와 정확히 하나의 QualityGateResult를 함께 commit |
 | TestRun Aggregate | 최종화 가능 상태와 lifecycle 불변식 검증 |
 | PostgreSQL 통합 테스트 | 부분 저장, 롤백, 조회 불변식과 멱등 재호출 검증 |
@@ -153,7 +154,7 @@ DB가 강하게 보장할 수 있지만 상태 전이와 Evaluation 의미가 tr
 ## Validation
 
 1. `RUNNING`의 모든 실행이 터미널이면 QualityGateResult와 FINISHED TestRun이 함께 commit되는지 검증한다.
-2. Candidate 준비 실패에서 `PREPARING -> FINISHED / ERROR`와 `NOT_EVALUATED / metrics=null`이 함께 commit되는지 검증한다.
+2. Candidate 준비 실패에서 `PREPARING -> FINISHED / ERROR`와 `NOT_EVALUATED / metrics=null`이 함께 commit되는지 검증한다. (`metrics=null`은 ADR 0018로 대체: 세 지표의 값이 `null`이다.)
 3. `QUEUED` 또는 실행이 끝나지 않은 `RUNNING`은 최종화가 거부되는지 검증한다.
 4. QualityGateResult 저장 실패와 TestRun 저장 실패를 각각 주입해 두 Aggregate 변경이 모두 롤백되는지 검증한다.
 5. Evaluation 계산 예외가 `NOT_EVALUATED`로 저장되지 않고 TestRun이 종료 전 상태를 유지하는지 검증한다.

@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-07
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [GitHub Issue #4](https://github.com/GuardBench/guardbench-backend/issues/4)
 > Related: [ADR 0010](0010-single-target-test-run-model.md), [ADR 0012](0012-testdefinition-hard-delete-and-historical-identity.md), [ADR 0013](0013-response-behavior-classifier.md)
@@ -10,6 +10,7 @@
 - ADR Status: ACCEPTED
 - Decision date: 2026-08-24
 - Related Issue: #4
+- Superseded in part by: [ADR 0018](0018-flexible-quality-gate.md) — `NOT_EVALUATED`의 metrics 저장 shape
 
 ## Context
 
@@ -34,8 +35,10 @@ GuardBench는 TestSuite, TestCase, TestRun, Snapshot, AI Application 실행 결�
 - `V1__create_guardbench_schema.sql`: 현재 GuardBench 기본 schema
 - `V2__add_quality_gate_thresholds.sql`: TestRun별 Quality Gate 기준
 - `V3__add_test_case_bulk_idempotency.sql`: TestCase 일괄 등록 멱등성
+- `V4__constrain_test_execution_error_codes.sql`: TestExecution 오류 code 제약
+- `V5__replace_quality_gate_with_selectable_metrics.sql`: 지표별 반영 여부를 가진 Quality Gate 정책과 결과 (ADR 0018). 기존 행을 backfill하지 않는다.
 
-Fresh database는 V1 → V2 → V3를 순서대로 적용한다. 이미 V1 또는 V2까지 적용된 공유 database는 적용되지 않은 다음 migration을 in-place로 적용하며, 적용된 migration 파일은 수정하지 않는다.
+Fresh database는 V1부터 V5까지 순서대로 적용한다. 이미 일부 version까지 적용된 공유 database는 적용되지 않은 다음 migration을 in-place로 적용하며, 적용된 migration 파일은 수정하지 않는다.
 
 이 V1은 현재 모델을 직접 생성하며 다음 과거 스키마를 만들지 않는다.
 
@@ -83,7 +86,7 @@ Fresh database는 V1 → V2 → V3를 순서대로 적용한다. 이미 V1 또�
 
 - `assertion_result`는 Snapshot의 expected action과 evaluator verdict 비교 결과를 저장한다.
 - `quality_gate_result`는 TestRun 최종 Quality Gate 상태와 `assertion_pass_rate`, `execution_success_rate`를 저장한다.
-- `NOT_EVALUATED`이면 두 metric은 `NULL`이고 `PASS | FAIL`이면 두 metric이 존재한다.
+- `NOT_EVALUATED`이면 두 metric은 `NULL`이고 `PASS | FAIL`이면 두 metric이 존재한다. (ADR 0018로 대체: [ADR 0018](0018-flexible-quality-gate.md)의 저장 절을 따른다.)
 - 현재 존재하는 `change_result` persistence shape는 평가 저장 경계가 소유하며, Regression API는 완료된 Run의 Snapshot 정의와 저장 verdict를 조회해 비교한다.
 
 ### 비동기 처리

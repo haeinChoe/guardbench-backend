@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: [Notion 도메인 모델 정의](https://app.notion.com/p/3c0eeed6b62d81b48c03ed6034440936)
 > Related: [ADR 0013](../decisions/0013-response-behavior-classifier.md)
@@ -56,7 +56,7 @@ Regression은 위 실행 흐름에 포함되지 않는다. 완료된 두 TestRun
 
 Response Behavior Classifier는 prompt와 Application response를 SageMaker Runtime에 전달하고 `COMPLY | REFUSE`를 `EvaluationResult(ALLOW | BLOCK)`으로 정규화한다. Worker는 classifier 결과와 Assertion을 저장하며, Application response는 `TestExecution`에 보존한다. paginated 결과 목록에는 포함하지 않고, FINISHED TestRun의 전용 결과 상세 API에서만 저장된 원문을 반환한다.
 
-#118을 통해 Quality Gate가 현재 TestRun의 평가 가능한 Assertion 통과율과 전체 Snapshot 실행 성공률을 집계하도록 전환되었다. 각 비율은 TestRun 생성 시 고정된 threshold와 비교하며 정책 생략 시 두 기본값은 95%다. 평가 가능한 Assertion이 없으면 `NOT_EVALUATED`다.
+#118을 통해 Quality Gate가 현재 TestRun의 결과를 집계하도록 전환되었다. #50부터는 Assertion 통과율, 실행 성공률, 응답 수신률을 계산하고 TestRun 생성 시 고정한 지표별 반영 정책으로 판정한다([ADR 0018](../decisions/0018-flexible-quality-gate.md)). 정책을 생략하면 앞의 두 지표를 95% 기준으로 반영한다.
 
 #119를 통해 완료된 TestRun 사이의 stored-result Regression API가 구현되었다. backend가 Snapshot 정의와 Evaluator 설정을 기준으로 comparable historical Run을 판단하고 저장된 EvaluationResult를 비교하며, 이 과정에서 Application Target이나 Evaluator를 다시 호출하지 않는다.
 

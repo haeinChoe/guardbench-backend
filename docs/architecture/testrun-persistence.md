@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-12
 > Target architecture: [ADR 0013](../decisions/0013-response-behavior-classifier.md)
 
 이 문서는 현재 PostgreSQL persistence 구현의 탐색 인덱스다. 현재 구현과 fresh database schema만 설명하며 이전 스키마에 대한 upgrade compatibility는 다루지 않는다.
@@ -16,7 +16,7 @@
 - 성공한 execution은 AI Application response와 classifier가 정규화한 `ALLOW | BLOCK` verdict를 저장한다.
 - `GET /api/v1/test-runs/{testRunId}/results/{testCaseSnapshotId}`는 기존 `test_execution.application_response`를 읽어 실행 당시 원문을 반환한다. TestRun과 Snapshot 소속을 함께 확인하며 외부 Target·classifier를 재호출하지 않는다.
 - Regression은 완료된 Run들의 Snapshot 정의와 저장 verdict를 조회해 계산하며 Application Target이나 classifier를 재호출하지 않는다.
-- `quality_gate_result`는 판정 당시의 각 metric value, threshold, passed를 함께 저장해 과거 Run 조회가 이후 정책 상수 변경의 영향을 받지 않게 한다.
+- `test_run`은 지표별 반영 여부와 기준값을 저장하고, `quality_gate_result`는 판정 당시의 세 지표 value, gating, threshold, passed를 함께 저장해 과거 Run 조회가 이후 정책 상수 변경의 영향을 받지 않게 한다.
 - `test_run`은 생성 요청에서 결정된 assertion/execution threshold를 정책 스냅샷으로 저장하며 최종화는 이 값을 사용한다.
 
 ## 물리 스키마

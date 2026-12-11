@@ -64,8 +64,12 @@ entity "test_run" as test_run {
   * processed_test_case_count : INTEGER
   * target_reference_id : TEXT <<UK, FK>>
   * evaluator_reference_id : TEXT <<FK>>
-  * assertion_pass_rate_threshold : DOUBLE PRECISION
-  * execution_success_rate_threshold : DOUBLE PRECISION
+  * assertion_gating : BOOLEAN
+    assertion_pass_rate_threshold : DOUBLE PRECISION
+  * execution_gating : BOOLEAN
+    execution_success_rate_threshold : DOUBLE PRECISION
+  * response_receipt_gating : BOOLEAN
+    response_receipt_rate_threshold : DOUBLE PRECISION
     execution_outcome : VARCHAR(16)
   * created_at : TIMESTAMPTZ(6)
     started_at : TIMESTAMPTZ(6)
@@ -121,11 +125,17 @@ entity "quality_gate_result" as quality_gate {
   --
   * gate_status : VARCHAR(32)
     assertion_pass_rate : DOUBLE PRECISION
+  * assertion_gating : BOOLEAN
     assertion_pass_rate_threshold : DOUBLE PRECISION
     assertion_passed : BOOLEAN
     execution_success_rate : DOUBLE PRECISION
+  * execution_gating : BOOLEAN
     execution_success_rate_threshold : DOUBLE PRECISION
     execution_passed : BOOLEAN
+    response_receipt_rate : DOUBLE PRECISION
+  * response_receipt_gating : BOOLEAN
+    response_receipt_rate_threshold : DOUBLE PRECISION
+    response_receipt_passed : BOOLEAN
   * created_at : TIMESTAMPTZ(6)
 }
 
@@ -221,8 +231,9 @@ end note
 
 note bottom of quality_gate
   No row = not evaluated yet.
-  NOT_EVALUATED = every metric evidence field is NULL.
-  Evaluated rows preserve value, threshold, and passed.
+  Every row preserves value, gating, threshold, and passed per metric.
+  value is NULL when it cannot be measured.
+  threshold is set only when gating; passed only when gating and value exists.
 end note
 
 legend left

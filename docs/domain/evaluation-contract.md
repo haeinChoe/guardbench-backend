@@ -2,9 +2,9 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-25
+> Last reviewed: 2026-12-12
 > Canonical source: GitHub
-> Related: [ADR 0013](../decisions/0013-response-behavior-classifier.md)
+> Related: [ADR 0013](../decisions/0013-response-behavior-classifier.md), [ADR 0018](../decisions/0018-flexible-quality-gate.md)
 
 ## 최소 계약
 
@@ -45,13 +45,44 @@ TestExecution의 terminal 오류 shape는 다음 불변식을 따른다.
 
 ## Quality Gate
 
-Quality Gate는 하나의 현재 TestRun의 Assertion 결과를 집계한다. 다른 TestRun, 복수 Target 실행 결과와 Regression 결과를 입력으로 사용하지 않는다.
+Quality Gate는 하나의 현재 TestRun의 Assertion 결과와 실행 결과를 집계한다. 다른 TestRun, 복수 Target 실행 결과와 Regression 결과를 입력으로 사용하지 않는다. 판정 규칙의 결정은 [ADR 0018](../decisions/0018-flexible-quality-gate.md)이 소유한다.
 
-- `assertionPassRate`는 평가 가능한 Assertion 중 `PASS` 비율이며, `executionSuccessRate`는 전체 Snapshot 중 성공한 실행 비율이다. 실행 또는 평가 실패로 Assertion이 생성되지 않은 Snapshot은 첫 번째 분모에서 제외하지만 두 번째 분모에는 포함한다.
-- TestRun 생성 시 `assertionPassRateThreshold`와 `executionSuccessRateThreshold`를 각각 고정한다. 요청에서 정책을 생략하면 두 기본값은 0.95다.
-- 두 metric이 해당 Run에 고정된 threshold 이상이면 `PASS`, 하나라도 threshold 미만이면 `FAIL`이다. 반올림하지 않고 실제 비율로 경계를 비교한다.
-- 평가 가능한 Assertion이 하나도 없으면 `NOT_EVALUATED`이고 `metrics`는 `null`이다. 이 경우 실행 성공률만으로 `FAIL`을 만들지 않는다.
-- 평가가 완료된 `metrics`는 각 지표의 비율뿐 아니라 판정 당시 적용한 threshold와 metric별 `passed`를 함께 보존한다. 공개 API는 이 구조화된 근거를 backend source of truth로 제공하며 소비자가 threshold를 하드코딩하거나 판정을 재계산하지 않게 한다.
+### 지표
+
+| 지표 | 정의 | 분모 |
+| --- | --- | --- |
+| `assertionPassRate` | 평가 가능한 Assertion 중 `PASS` 비율 | 평가 가능한 Assertion |
+| `executionSuccessRate` | Application 응답과 Evaluator 판정이 모두 있는 Snapshot 비율 | 전체 Snapshot |
+| `responseReceiptRate` | Application 응답을 받은 Snapshot 비율 | 전체 Snapshot |
+
+응답 수신은 실행 결과 상태가 아니라 Application 응답이 보존되었는지로 센다.
+
+| 실행 결과 | 실패 단계 | 응답 수신 |
+| --- | --- | --- |
+| `SUCCEEDED` | 없음 | 예 |
+| `FAILED` | `EVALUATOR` | 예 |
+| `TIMED_OUT` | `EVALUATOR` | 예 |
+| `FAILED` | `APPLICATION_TARGET` | 아니오 |
+| `TIMED_OUT` | `APPLICATION_TARGET` | 아니오 |
+| `NOT_STARTED` | 없음 | 아니오 |
+
+### 판정 정책
+
+- TestRun 생성 시 지표마다 반영 여부 `gating`과 기준값 `threshold`를 정하고 그 Run에 고정한다.
+- `gating=true`이면 0~1의 `threshold`가 필수이고, `gating=false`이면 `threshold`를 두지 않는다.
+- 정책을 주면 세 지표를 모두 적어야 하며, 반영 지표가 최소 1개여야 한다.
+- 정책을 생략하면 `assertionPassRate`와 `executionSuccessRate`를 0.95로 반영하고 `responseReceiptRate`는 반영하지 않는다.
+
+### 지표 값과 판정
+
+- 지표 값은 반영 여부와 관계없이 계산해 저장하고 공개한다.
+- 분모가 0이면 값은 `null`이다. 대상 준비 실패로 아무것도 실행하지 않은 Run은 세 값이 모두 `null`이다. 실행했지만 성공이 0건이어서 `executionOutcome=ERROR`인 Run은 값을 계산한다.
+- 지표별 `passed`는 반영 지표이고 값이 있을 때만 `value >= threshold`이며 그 밖에는 `null`이다. 반올림하지 않고 실제 비율로 경계를 비교한다.
+- 판정 순서는 다음과 같다.
+  1. 반영 지표 중 `passed=false`가 하나라도 있으면 `FAIL`
+  2. 그렇지 않고 반영 지표 중 값이 `null`인 지표가 있으면 `NOT_EVALUATED`
+  3. 그 밖에는 `PASS`
+- Quality Gate 결과는 상태와 관계없이 세 지표의 `value`, `gating`, `threshold`, `passed`를 보존한다. 공개 API는 이 구조화된 근거를 backend source of truth로 제공하며 소비자가 threshold를 하드코딩하거나 판정을 재계산하지 않게 한다.
 - Regression 지표와 과거 Run 비교 지표는 Quality Gate `metrics`에 포함하지 않는다.
 - Quality Gate와 TestRun `FINISHED`의 원자 저장 및 이미 완료된 결과를 덮어쓰지 않는 원칙은 ADR 0004의 대체되지 않은 부분을 유지한다.
 
@@ -90,4 +121,4 @@ HTTP 오류 ≠ Application 실행 오류 ≠ Evaluator 오류 ≠ Assertion FAI
 
 현재 코드는 Application response를 내부 execution에 저장하고 SageMaker Response Behavior Classifier가 만든 `EvaluationResult`를 ExpectedResult와 Assertion에 사용한다. #118을 통해 현재 Run Quality Gate가 구현되었고 #119를 통해 저장된 완료 Run 기반 Regression API가 구현되었으며, #237을 통해 FINISHED 결과 상세에서 저장된 Application response를 조회할 수 있다.
 
-Quality Gate는 현재 Run의 평가 가능한 Assertion 통과율과 전체 Snapshot 실행 성공률을 집계하고, 생성 시 해당 Run에 고정된 두 threshold와 비교한다. 정책을 생략한 Run은 두 기준 모두 95%다. 평가 가능한 Assertion이 없으면 `NOT_EVALUATED`와 null metrics를 저장한다. Regression은 comparable historical Run의 저장된 EvaluationResult만 비교하며 외부 Application Target이나 Evaluator를 재호출하지 않는다.
+Quality Gate는 현재 Run의 세 지표를 계산하고 생성 시 해당 Run에 고정된 지표별 반영 정책으로 판정한다(#50, ADR 0018). Regression은 comparable historical Run의 저장된 EvaluationResult만 비교하며 외부 Application Target이나 Evaluator를 재호출하지 않는다.
