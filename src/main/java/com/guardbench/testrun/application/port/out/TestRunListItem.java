@@ -36,12 +36,8 @@ public record TestRunListItem(
         if (qualityGateStatusCode == null && qualityGateMetrics != null) {
             throw new IllegalArgumentException("undecided Quality Gate must not have metrics");
         }
-        if ("NOT_EVALUATED".equals(qualityGateStatusCode) && qualityGateMetrics != null) {
-            throw new IllegalArgumentException("NOT_EVALUATED Quality Gate must not have metrics");
-        }
-        if (("PASS".equals(qualityGateStatusCode) || "FAIL".equals(qualityGateStatusCode))
-                && qualityGateMetrics == null) {
-            throw new IllegalArgumentException("evaluated Quality Gate must have metrics");
+        if (qualityGateStatusCode != null && qualityGateMetrics == null) {
+            throw new IllegalArgumentException("decided Quality Gate must have metrics");
         }
     }
 }

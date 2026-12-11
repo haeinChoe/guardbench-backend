@@ -72,7 +72,10 @@ class TestRunPersistenceAdapterIntegrationTest {
                 new SourceTestSuiteId(500),
                 new TargetReference("target-ref-1"),
                 new EvaluatorReference("evaluator-ref-1"),
-                new QualityGatePolicy(0.9, 0.98),
+                new QualityGatePolicy(
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.9),
+                        QualityGatePolicy.MetricPolicy.notGated(),
+                        QualityGatePolicy.MetricPolicy.gatedAt(0.98)),
                 1,
                 CREATED_AT
         );

@@ -45,20 +45,25 @@ class TestRunQueryPortContractTest {
 
     @Test
     void qualityGateViewKeepsEvaluationValuesAsLocalScalarCodes() {
-        QualityGateView evaluated = new QualityGateView(
-                "PASS",
-                new QualityGateMetricsView(
-                        new QualityGateMetricView(0.95, 0.95, true),
-                        new QualityGateMetricView(0.95, 0.95, true)));
-        QualityGateView notEvaluated = new QualityGateView("NOT_EVALUATED", null);
+        QualityGateMetricsView metrics = new QualityGateMetricsView(
+                new QualityGateMetricView(0.95, true, 0.95, true),
+                new QualityGateMetricView(null, true, 0.95, null),
+                new QualityGateMetricView(0.5, false, null, null));
+        QualityGateView notEvaluated = new QualityGateView("NOT_EVALUATED", metrics);
 
-        assertEquals("PASS", evaluated.statusCode());
         assertEquals("NOT_EVALUATED", notEvaluated.statusCode());
-        assertThrows(IllegalArgumentException.class, () -> new QualityGateView("FAIL", null));
-        assertThrows(IllegalArgumentException.class, () -> new QualityGateView(
-                "NOT_EVALUATED", new QualityGateMetricsView(
-                        new QualityGateMetricView(0.0, 0.95, false),
-                        new QualityGateMetricView(0.0, 0.95, false))));
+        assertThrows(NullPointerException.class, () -> new QualityGateView("NOT_EVALUATED", null));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateView("UNKNOWN", metrics));
+    }
+
+    @Test
+    void qualityGateMetricViewRejectsInconsistentEvidence() {
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(1.0, true, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(1.0, false, 0.95, null));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(1.0, false, null, true));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(1.0, true, 0.95, null));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(null, true, 0.95, false));
+        assertThrows(IllegalArgumentException.class, () -> new QualityGateMetricView(1.01, false, null, null));
     }
 
     @Test

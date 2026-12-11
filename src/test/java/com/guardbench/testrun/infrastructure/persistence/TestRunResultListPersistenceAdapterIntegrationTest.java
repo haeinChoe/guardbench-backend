@@ -369,8 +369,10 @@ class TestRunResultListPersistenceAdapterIntegrationTest {
                 INSERT INTO test_run (
                     id, test_suite_id, status, test_case_count, processed_test_case_count,
                     target_reference_id, evaluator_reference_id, execution_outcome,
-                    created_at, started_at, completed_at, updated_at)
-                VALUES (?, ?, 'FINISHED', 1, 1, ?, ?, 'COMPLETED', ?, ?, ?, ?)
+                    created_at, started_at, completed_at, updated_at,
+                    assertion_gating, assertion_pass_rate_threshold,
+                    execution_gating, execution_success_rate_threshold, response_receipt_gating)
+                VALUES (?, ?, 'FINISHED', 1, 1, ?, ?, 'COMPLETED', ?, ?, ?, ?, TRUE, 0.95, TRUE, 0.95, FALSE)
                 """, id, suiteId, targetReference, evaluatorReference,
                 Timestamp.from(T0), Timestamp.from(T0), Timestamp.from(T0), Timestamp.from(T0));
     }

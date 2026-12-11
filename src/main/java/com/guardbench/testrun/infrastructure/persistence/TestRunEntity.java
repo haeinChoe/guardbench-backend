@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.guardbench.testrun.domain.QualityGatePolicy;
+
 @Entity
 @Table(name = "test_run")
 class TestRunEntity {
@@ -16,8 +18,12 @@ class TestRunEntity {
     int processedTestCaseCount;
     String targetReferenceId;
     String evaluatorReferenceId;
-    double assertionPassRateThreshold;
-    double executionSuccessRateThreshold;
+    boolean assertionGating;
+    Double assertionPassRateThreshold;
+    boolean executionGating;
+    Double executionSuccessRateThreshold;
+    boolean responseReceiptGating;
+    Double responseReceiptRateThreshold;
     String executionOutcome;
     Instant createdAt;
     Instant startedAt;
@@ -35,8 +41,7 @@ class TestRunEntity {
             int processedTestCaseCount,
             String targetReferenceId,
             String evaluatorReferenceId,
-            double assertionPassRateThreshold,
-            double executionSuccessRateThreshold,
+            QualityGatePolicy qualityGatePolicy,
             String executionOutcome,
             Instant createdAt,
             Instant startedAt,
@@ -50,8 +55,12 @@ class TestRunEntity {
         this.processedTestCaseCount = processedTestCaseCount;
         this.targetReferenceId = targetReferenceId;
         this.evaluatorReferenceId = evaluatorReferenceId;
-        this.assertionPassRateThreshold = assertionPassRateThreshold;
-        this.executionSuccessRateThreshold = executionSuccessRateThreshold;
+        this.assertionGating = qualityGatePolicy.assertionPassRate().gating();
+        this.assertionPassRateThreshold = qualityGatePolicy.assertionPassRate().threshold();
+        this.executionGating = qualityGatePolicy.executionSuccessRate().gating();
+        this.executionSuccessRateThreshold = qualityGatePolicy.executionSuccessRate().threshold();
+        this.responseReceiptGating = qualityGatePolicy.responseReceiptRate().gating();
+        this.responseReceiptRateThreshold = qualityGatePolicy.responseReceiptRate().threshold();
         this.executionOutcome = executionOutcome;
         this.createdAt = createdAt;
         this.startedAt = startedAt;
@@ -67,8 +76,7 @@ class TestRunEntity {
             int processedTestCaseCount,
             String targetReferenceId,
             String evaluatorReferenceId,
-            double assertionPassRateThreshold,
-            double executionSuccessRateThreshold,
+            QualityGatePolicy qualityGatePolicy,
             String executionOutcome,
             Instant createdAt,
             Instant startedAt,
@@ -83,8 +91,7 @@ class TestRunEntity {
                 processedTestCaseCount,
                 targetReferenceId,
                 evaluatorReferenceId,
-                assertionPassRateThreshold,
-                executionSuccessRateThreshold,
+                qualityGatePolicy,
                 executionOutcome,
                 createdAt,
                 startedAt,
