@@ -1,13 +1,13 @@
 # 0019. 사용자 서비스 응답 관측 통계와 측정 한도
 
-> Status: DRAFT
+> Status: APPROVED
 > Owner: Backend
 > Last reviewed: 2026-12-12
 > Canonical source: GitHub
 > Origin: GitHub Issue #48
 > AI assistance: 이 문서의 초안은 LLM의 도움으로 작성되었으며 사람의 검토가 필요합니다.
 
-- ADR Status: PROPOSED
+- ADR Status: ACCEPTED
 - Decision date: 2026-12-12
 - Related Issue: #48; 관련: #46(ADR 0018)
 
