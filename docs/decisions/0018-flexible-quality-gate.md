@@ -122,10 +122,7 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
   - 반영하지 않으면 기준값과 `passed`가 `NULL`이다.
   - 반영하고 값이 있으면 `passed = (value >= threshold)`다.
   - 상태는 판정 규칙과 일치한다.
-- 새 versioned migration으로 추가한다. 기존 Run은 이전 판정 의미 그대로 채운다.
-  - 기대 일치율과 실행 성공률은 반영, 기존 기준값을 쓴다.
-  - 응답 수신률은 반영하지 않으며, 값은 저장된 실행 결과에서 계산한다.
-  - 기존 `NOT_EVALUATED` 결과의 지표 값도 계산할 수 있으면 채운다.
+- 새 versioned migration으로 추가한다. 보존할 기존 데이터가 없으므로(결정권자 확인, 2026-12-12) 기존 행 backfill은 설계하지 않는다. 직전 schema에서 migration이 적용되는 업그레이드 경로는 검증한다.
 
 ### 대체하는 내용
 
@@ -167,5 +164,5 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
   - FAIL이 `NOT_EVALUATED`보다 우선하는지
 - 정책 검증 테스트: 반영 0개, 반영인데 기준값 없음, 반영하지 않는데 기준값 있음, 범위 밖 값
 - 응답 수신률 집계 테스트: 위 표의 여섯 경우
-- Flyway: fresh DB 전체 적용과 직전 schema에서의 upgrade, 기존 행 backfill 검증
+- Flyway: fresh DB 전체 적용과 직전 schema에서의 upgrade 검증
 - API 계약 테스트: 요청·응답 schema, 제거된 필드가 없는지, idempotency fingerprint
