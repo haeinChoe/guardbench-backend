@@ -15,6 +15,7 @@ public record TestRunDetailRes(
         TargetReferenceRes target,
         String executionOutcome,
         QualityGateRes qualityGate,
+        TargetObservationSummaryRes targetObservationSummary,
         String createdAt,
         String startedAt,
         String completedAt,

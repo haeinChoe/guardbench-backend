@@ -189,6 +189,9 @@ class TestRunLocalE2eTest {
         assertThat(metrics.path("data").path("falsePositiveRate").asDouble()).isEqualTo(0.0);
         assertThat(metrics.path("data").path("falseNegativeRate").isNull()).isTrue();
         JsonNode item = result.path("data").path("items").get(0);
+        long snapshotId = item.path("testCaseSnapshotId").asLong();
+        JsonNode resultDetail = getJson(TEST_RUN_URL + "/" + testRunId + "/results/" + snapshotId);
+
         assertThat(item.path("executionStatus").asText()).isEqualTo("SUCCEEDED");
         assertThat(item.path("evaluatorVerdict").asText()).isEqualTo("ALLOW");
         assertThat(item.path("assertionStatus").asText()).isEqualTo("PASS");
@@ -196,6 +199,26 @@ class TestRunLocalE2eTest {
         assertThat(item.has("applicationResponse")).isFalse();
         assertThat(item.has("targetResponse")).isFalse();
         assertThat(item.has("naturalLanguageResponse")).isFalse();
+
+        JsonNode observation = item.path("targetObservation");
+        assertThat(observation.path("httpStatus").asInt()).isEqualTo(200);
+        assertThat(observation.path("timeToHeadersMs").asLong()).isGreaterThanOrEqualTo(0L);
+        assertThat(observation.path("totalResponseMs").asLong())
+                .isGreaterThanOrEqualTo(observation.path("timeToHeadersMs").asLong());
+        assertThat(observation.path("responseBytes").asLong()).isGreaterThan(0L);
+        assertThat(observation.path("attemptCount").asInt()).isEqualTo(1);
+        assertThat(resultDetail.path("data").path("targetObservation")).isEqualTo(observation);
+
+        JsonNode obsSummary = detail.path("data").path("targetObservationSummary");
+        assertThat(obsSummary.path("responseTimeMs").path("sampleCount").asLong()).isEqualTo(1L);
+        assertThat(obsSummary.path("responseTimeMs").path("p50Ms").asLong())
+                .isEqualTo(observation.path("totalResponseMs").asLong());
+        assertThat(obsSummary.path("responseTimeMs").path("maxMs").asLong())
+                .isEqualTo(observation.path("totalResponseMs").asLong());
+        assertThat(obsSummary.path("timeoutCount").asLong()).isZero();
+        assertThat(obsSummary.path("httpStatusCounts").get(0).path("httpStatus").asInt()).isEqualTo(200);
+        assertThat(obsSummary.path("httpStatusCounts").get(0).path("count").asLong()).isEqualTo(1L);
+        assertThat(obsSummary.path("noHeaderCount").asLong()).isZero();
 
         verifyApplicationRequest("safe input", 1);
         verify(sageMakerRuntimeClient).invokeEndpoint(any(InvokeEndpointRequest.class));
@@ -286,6 +309,12 @@ class TestRunLocalE2eTest {
         assertThat(item.path("error").path("stage").asText()).isEqualTo("APPLICATION_TARGET");
         assertThat(item.path("error").path("code").asText()).isEqualTo("PROVIDER_RESPONSE_INVALID");
         assertThat(item.path("evaluatorVerdict").isNull()).isTrue();
+        assertThat(item.path("targetObservation").path("httpStatus").asInt()).isEqualTo(200);
+        assertThat(item.path("targetObservation").path("attemptCount").asInt()).isEqualTo(1);
+        assertThat(detail.path("data").path("targetObservationSummary").path("responseTimeMs").path("sampleCount")
+                .asLong()).isEqualTo(1L);
+        assertThat(detail.path("data").path("targetObservationSummary").path("httpStatusCounts").get(0)
+                .path("httpStatus").asInt()).isEqualTo(200);
         verifyApplicationRequest("malformed input", 1);
         verifyNoInteractions(sageMakerRuntimeClient);
     }
