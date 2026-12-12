@@ -78,7 +78,7 @@ TestCaseSnapshot → OpenAI-compatible AI Application Target → Natural Languag
 ### TestRun 접수 — agreed contract
 
 - `POST /api/v1/test-runs`는 비동기 작업을 접수하고 `202 Accepted`를 반환한다.
-- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`마다 판정 반영 여부(`gating`)와 기준값(`threshold`)을 지정한다. 정책을 주면 세 지표를 모두 적고 최소 1개를 반영해야 하며, 0~1의 `threshold`는 반영 지표에만 둔다. 위반하면 `400 VALIDATION_ERROR`다. 생략하면 Assertion 통과율과 실행 성공률을 0.95로 반영하고 응답 수신률은 반영하지 않는다. 생성된 Run에 정책 스냅샷을 고정하며 정책 전체가 idempotency fingerprint에 들어간다.
+- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`마다 판정 반영 여부(`gating`)와 기준값(`threshold`)을 지정한다. 정책, 각 지표, 지표의 `gating`·`threshold`는 모두 생략할 수 있으며 생략한 값만 지표별 기본값(기대 일치율 반영·0.95, 실행 성공률 반영·0.95, 응답 수신률 비반영·반영 시 0.95)으로 채운다. 기본값을 채운 결과 최소 1개를 반영해야 하며, 0~1의 `threshold`는 반영 지표에만 둔다. 위반하면 `400 VALIDATION_ERROR`다. 생성된 Run에는 기본값을 채운 최종 정책 스냅샷을 고정하며, 최종 정책 전체가 idempotency fingerprint에 들어간다.
 - `Idempotency-Key`는 선택 사항이다. 키와 정규화된 요청 fingerprint가 같으면 기존 접수 결과를, 다르면 `409 IDEMPOTENCY_KEY_CONFLICT`를 반환한다. 생략하면 요청마다 새 TestRun을 만든다.
 - 요청 핵심은 `testSuiteId`와 단일 `HTTP_ENDPOINT` Application `target`이다. Classifier 설정은 서버 deployment configuration이 소유한다.
 - `target.identifier`는 OpenAI-compatible chat completions를 호출할 full HTTP/HTTPS URL이고 `target.model`은 필수다. `target.revision`만 선택 값이다.
@@ -118,8 +118,9 @@ HTTP Application Target 실행, OpenAI-compatible response 정규화, SageMaker 
 - 목록과 상세는 실행 중에도 조회할 수 있다. 아직 평가되지 않은 값은 `null`이고 이를 `NOT_EVALUATED`로 바꾸지 않는다.
 - 상세는 요청한 Application `target`과 classifier contract version을 다시 확인할 수 있어야 한다. HTTP Target의 `model`은 항상 존재하며 `revision`은 요청에서 생략했으면 null이다. Classifier provider 내부 식별자는 사용자 입력 필드가 아니다.
 - 상세의 `qualityGate`는 실행 중 `null`이다. 종료 후 Quality Gate는 같은 TestRun의 Assertion 결과와 실행 결과만 집계한다.
+- 상세의 `targetObservationSummary`는 Quality Gate와 별도로 저장된 Target 관측 값을 집계한다([ADR 0019](../decisions/0019-target-observation-statistics.md)). 본문을 끝까지 받은 Snapshot의 `totalResponseMs`로 p50·p95·p99·최대를 nearest-rank 방식으로 계산하고, `APPLICATION_TARGET` 단계 측정 한도 초과 건수(`timeoutCount`), `httpStatus`별 건수(`httpStatusCounts`), 응답 헤더 미수신 건수(`noHeaderCount`)를 제공한다. 실행 중에는 끝난 Snapshot만으로 계산하며, 응답 수신률은 `qualityGate.metrics.responseReceiptRate`를 그대로 사용한다.
 - 개별 결과 목록은 `FINISHED`에서만 조회한다. 그 전에는 `409 TEST_RUN_NOT_FINISHED`다.
-- 개별 결과의 `TestRunResultItemRes`는 Snapshot input, `executionStatus`, `evaluatorVerdict`, `expectedAction`, `assertionStatus`와 안전한 `error`를 제공한다. 값은 실행 당시 저장 결과이며 현재 TestCase 수정과 무관하다.
+- 개별 결과의 `TestRunResultItemRes`는 Snapshot input, `executionStatus`, `evaluatorVerdict`, `expectedAction`, `assertionStatus`, 안전한 `error`와 `targetObservation`(`httpStatus`, `timeToHeadersMs`, `totalResponseMs`, `responseBytes`, `attemptCount`)을 제공한다. 값은 실행 당시 저장 결과이며 현재 TestCase 수정과 무관하다.
 - 개별 결과 목록 `TestRunResultItemRes`에는 Application의 자연어 응답을 포함하지 않으며, `GET /api/v1/test-runs/{testRunId}/results/{testCaseSnapshotId}`의 `TestRunResultDetailRes`에서만 저장된 `applicationResponse`를 그대로 반환한다. 응답이 생성되지 않은 결과는 `null`이다.
 - `error` property는 결과 항목에 항상 존재한다. `executionStatus=FAILED|TIMED_OUT`이면 `error`는 반드시 non-null이고 `stage/code/message`를 모두 가지며, `SUCCEEDED|NOT_STARTED`이면 `error=null`이다. `TIMED_OUT`의 `error.code`는 `PROVIDER_TIMEOUT`이다.
 - `error.stage`는 `APPLICATION_TARGET | EVALUATOR`로 실패 단계를 구분한다. 공개 가능한 code와 terminal 상태 매핑은 [애플리케이션 오류](../conventions/application-errors.md)의 TestExecution 실행 오류 Code 계약을 따르며 provider 원문, stack trace, credential과 ARN은 노출하지 않는다.

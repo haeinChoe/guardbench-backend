@@ -68,10 +68,14 @@ Quality Gate는 하나의 현재 TestRun의 Assertion 결과와 실행 결과를
 
 ### 판정 정책
 
-- TestRun 생성 시 지표마다 반영 여부 `gating`과 기준값 `threshold`를 정하고 그 Run에 고정한다.
-- `gating=true`이면 0~1의 `threshold`가 필수이고, `gating=false`이면 `threshold`를 두지 않는다.
-- 정책을 주면 세 지표를 모두 적어야 하며, 반영 지표가 최소 1개여야 한다.
-- 정책을 생략하면 `assertionPassRate`와 `executionSuccessRate`를 0.95로 반영하고 `responseReceiptRate`는 반영하지 않는다.
+- TestRun 생성 시 지표마다 반영 여부 `gating`과 기준값 `threshold`를 정하고 기본값을 채운 최종 정책을 그 Run에 고정한다.
+- 요청에서 정책, 각 지표, 지표의 `gating`·`threshold`는 모두 생략할 수 있으며 생략한 값만 지표별 기본값으로 채운다.
+  - `assertionPassRate`: 기본 반영(`gating=true`), 기본 기준값 `0.95`
+  - `executionSuccessRate`: 기본 반영(`gating=true`), 기본 기준값 `0.95`
+  - `responseReceiptRate`: 기본 비반영(`gating=false`), 반영으로 켠 경우 기본 기준값 `0.95`
+- 반영하는 지표의 `threshold`를 생략하면 해당 지표의 기본 기준값 `0.95`를 쓴다. `threshold`는 `0` 이상 `1` 이하의 값만 허용한다.
+- 반영하지 않는 지표(`gating` 생략으로 기본 비반영이 된 경우 포함)에 `threshold`를 보내면 `400 VALIDATION_ERROR`로 거부한다.
+- 기본값을 채운 결과 반영 지표가 최소 1개여야 한다. 위반하면 `400 VALIDATION_ERROR`로 거부한다.
 
 ### 지표 값과 판정
 

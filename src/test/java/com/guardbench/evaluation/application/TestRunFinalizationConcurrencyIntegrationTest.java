@@ -168,8 +168,8 @@ class TestRunFinalizationConcurrencyIntegrationTest {
     private void insertSucceededExecution() {
         jdbcTemplate.update("""
                 INSERT INTO test_execution(snapshot_id, result_status, application_response, evaluator_verdict,
-                    started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', 'stored application response', 'ALLOW', ?, ?)
+                    attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', 'stored application response', 'ALLOW', 1, ?, ?)
                 """, SNAPSHOT_ID, Timestamp.from(NOW), Timestamp.from(NOW));
     }
 

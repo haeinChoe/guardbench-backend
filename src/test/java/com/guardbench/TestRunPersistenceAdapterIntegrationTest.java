@@ -28,7 +28,11 @@ import com.guardbench.testrun.domain.SourceTestSuiteId;
 import com.guardbench.testrun.domain.TargetReference;
 import com.guardbench.testrun.domain.TestCaseSnapshot;
 import com.guardbench.testrun.domain.TestExecution;
+import com.guardbench.testrun.domain.TestExecutionError;
+import com.guardbench.testrun.domain.TestExecutionErrorCode;
+import com.guardbench.testrun.domain.TestExecutionErrorStage;
 import com.guardbench.testrun.domain.TestExecutionId;
+import com.guardbench.testrun.domain.TestExecutionObservation;
 import com.guardbench.testrun.domain.TestRun;
 import com.guardbench.testrun.domain.TestRunId;
 import com.guardbench.testrun.domain.repository.TestCaseSnapshotRepository;
@@ -120,6 +124,7 @@ class TestRunPersistenceAdapterIntegrationTest {
                 new TestExecutionId(snapshot.id()),
                 new ApplicationResponse("natural language response"),
                 new EvaluationResult(Action.ALLOW),
+                TestExecutionObservation.attempted(2, 200, 15L, 42L, 512L),
                 CREATED_AT.plusSeconds(1),
                 CREATED_AT.plusSeconds(2));
         executionRepository.save(execution);
@@ -128,6 +133,7 @@ class TestRunPersistenceAdapterIntegrationTest {
         assertEquals(execution.status(), restored.status());
         assertEquals(execution.applicationResponse(), restored.applicationResponse());
         assertEquals(execution.evaluationResult(), restored.evaluationResult());
+        assertEquals(execution.observation(), restored.observation());
         assertEquals(execution.startedAt(), restored.startedAt());
         assertEquals(execution.completedAt(), restored.completedAt());
     }
@@ -155,6 +161,7 @@ class TestRunPersistenceAdapterIntegrationTest {
                 new TestExecutionId(snapshot.id()),
                 new ApplicationResponse("natural language response"),
                 new EvaluationResult(Action.BLOCK),
+                TestExecutionObservation.attempted(1, 200, 10L, 25L, 128L),
                 CREATED_AT.plusSeconds(1),
                 CREATED_AT.plusSeconds(2));
         executionRepository.save(execution);
@@ -162,6 +169,47 @@ class TestRunPersistenceAdapterIntegrationTest {
         TestExecution restored = executionRepository.findById(execution.id()).orElseThrow();
         assertEquals("natural language response", restored.applicationResponse().value());
         assertEquals(new EvaluationResult(Action.BLOCK), restored.evaluationResult());
+        assertEquals(execution.observation(), restored.observation());
         assertEquals(null, restored.error());
+    }
+
+    @Test
+    @DisplayName("본문 중 timeout과 NOT_STARTED 실행의 관측 값 null 상태를 저장·복원한다")
+    void persistsPartialAndNotStartedObservations(
+            @Autowired NextTestRunIdPort nextTestRunIdPort,
+            @Autowired NextTestCaseSnapshotIdPort nextSnapshotIdPort,
+            @Autowired TestRunRepository testRunRepository,
+            @Autowired TestCaseSnapshotRepository snapshotRepository,
+            @Autowired TestExecutionRepository executionRepository) {
+        TestRunId runId = nextTestRunIdPort.nextId();
+        fixture.insertTargetReference("target-ref-4");
+        fixture.insertEvaluatorReference("evaluator-ref-4");
+        testRunRepository.save(TestRun.queue(
+                runId, new SourceTestSuiteId(500), new TargetReference("target-ref-4"),
+                new EvaluatorReference("evaluator-ref-4"), 2, CREATED_AT));
+        TestCaseSnapshot timedOutSnapshot = TestCaseSnapshot.of(
+                nextSnapshotIdPort.nextId(), runId, new SourceTestCaseId(501), "case1", "input",
+                new ExpectedResult(Action.BLOCK), Severity.HIGH, "category", CREATED_AT);
+        fixture.insertTestCase(502L, 500L, CREATED_AT);
+        TestCaseSnapshot notStartedSnapshot = TestCaseSnapshot.of(
+                nextSnapshotIdPort.nextId(), runId, new SourceTestCaseId(502), "case2", "input",
+                new ExpectedResult(Action.BLOCK), Severity.HIGH, "category", CREATED_AT);
+        snapshotRepository.save(timedOutSnapshot);
+        snapshotRepository.save(notStartedSnapshot);
+
+        TestExecution timedOut = TestExecution.timedOut(
+                new TestExecutionId(timedOutSnapshot.id()),
+                new TestExecutionError(TestExecutionErrorStage.APPLICATION_TARGET,
+                        TestExecutionErrorCode.PROVIDER_TIMEOUT, "측정 한도(15초) 안에 응답이 끝나지 않음"),
+                TestExecutionObservation.attempted(3, 200, 12L, null, null),
+                CREATED_AT.plusSeconds(1),
+                CREATED_AT.plusSeconds(16));
+        TestExecution notStarted = TestExecution.notStarted(new TestExecutionId(notStartedSnapshot.id()));
+        executionRepository.save(timedOut);
+        executionRepository.save(notStarted);
+
+        assertEquals(timedOut.observation(), executionRepository.findById(timedOut.id()).orElseThrow().observation());
+        assertEquals(TestExecutionObservation.empty(),
+                executionRepository.findById(notStarted.id()).orElseThrow().observation());
     }
 }

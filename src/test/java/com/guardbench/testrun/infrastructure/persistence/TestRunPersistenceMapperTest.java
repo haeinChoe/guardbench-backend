@@ -41,6 +41,11 @@ class TestRunPersistenceMapperTest {
                 "APPLICATION_TARGET",
                 errorCode,
                 "안전한 오류",
+                null,
+                null,
+                null,
+                null,
+                1,
                 EXECUTED_AT,
                 EXECUTED_AT);
     }

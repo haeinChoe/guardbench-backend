@@ -7,6 +7,8 @@ import com.guardbench.testrun.application.port.out.QualityGateMetricView;
 import com.guardbench.testrun.application.port.out.QualityGateMetricsView;
 import com.guardbench.testrun.application.port.out.EvaluatorMetricsView;
 import com.guardbench.testrun.application.port.out.QualityGateView;
+import com.guardbench.testrun.application.port.out.TargetObservationSummaryView;
+import com.guardbench.testrun.application.port.out.TargetObservationView;
 import com.guardbench.testrun.application.port.out.TestExecutionView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunListItem;
@@ -45,6 +47,7 @@ public final class TestRunQueryResponseMapper {
                 new TargetReferenceRes(detail.target().referenceId(), detail.target().type(), detail.target().identifier(), detail.target().revision(), detail.target().model()),
                 detail.executionOutcome() != null ? detail.executionOutcome().name() : null,
                 detail.qualityGate() != null ? toQualityGateRes(detail.qualityGate()) : null,
+                toTargetObservationSummaryRes(detail.targetObservationSummary()),
                 toIso(detail.createdAt()),
                 toIso(detail.startedAt()),
                 toIso(detail.completedAt()),
@@ -83,6 +86,7 @@ public final class TestRunQueryResponseMapper {
                 item.evaluationOutcomeCode(),
                 item.attentionType() == null ? null : item.attentionType().name(),
                 toErrorRes(item.execution()),
+                toTargetObservationRes(item.execution().targetObservation()),
                 result.applicationResponse());
     }
 
@@ -160,7 +164,32 @@ public final class TestRunQueryResponseMapper {
                 item.assertionStatusCode(),
                 item.evaluationOutcomeCode(),
                 item.attentionType() == null ? null : item.attentionType().name(),
-                toErrorRes(item.execution()));
+                toErrorRes(item.execution()),
+                toTargetObservationRes(item.execution().targetObservation()));
+    }
+
+    private static TargetObservationRes toTargetObservationRes(TargetObservationView observation) {
+        return new TargetObservationRes(
+                observation.httpStatus(),
+                observation.timeToHeadersMs(),
+                observation.totalResponseMs(),
+                observation.responseBytes(),
+                observation.attemptCount());
+    }
+
+    private static TargetObservationSummaryRes toTargetObservationSummaryRes(TargetObservationSummaryView summary) {
+        return new TargetObservationSummaryRes(
+                new TargetResponseTimeStatsRes(
+                        summary.responseTimeMs().sampleCount(),
+                        summary.responseTimeMs().p50Ms(),
+                        summary.responseTimeMs().p95Ms(),
+                        summary.responseTimeMs().p99Ms(),
+                        summary.responseTimeMs().maxMs()),
+                summary.timeoutCount(),
+                summary.httpStatusCounts().stream()
+                        .map(entry -> new TargetHttpStatusCountRes(entry.httpStatus(), entry.count()))
+                        .toList(),
+                summary.noHeaderCount());
     }
 
     private static ExecutionErrorDetailRes toErrorRes(TestExecutionView execution) {

@@ -17,6 +17,7 @@ import com.guardbench.testrun.domain.TestExecutionError;
 import com.guardbench.testrun.domain.TestExecutionErrorCode;
 import com.guardbench.testrun.domain.TestExecutionErrorStage;
 import com.guardbench.testrun.domain.TestExecutionId;
+import com.guardbench.testrun.domain.TestExecutionObservation;
 import com.guardbench.testrun.domain.TestExecutionStatus;
 import com.guardbench.testrun.domain.TestRun;
 import com.guardbench.testrun.domain.TestRunExecutionOutcome;
@@ -103,6 +104,7 @@ final class TestRunPersistenceMapper {
     }
 
     static TestExecutionEntity toEntity(TestExecution source) {
+        TestExecutionObservation observation = source.observation();
         return TestExecutionEntity.of(
                 source.id().snapshotId().value(),
                 source.status().name(),
@@ -111,6 +113,11 @@ final class TestRunPersistenceMapper {
                 source.error() == null ? null : source.error().stage().name(),
                 source.error() == null ? null : source.error().code().name(),
                 source.error() == null ? null : source.error().message(),
+                observation.httpStatus(),
+                observation.timeToHeadersMs(),
+                observation.totalResponseMs(),
+                observation.responseBytes(),
+                observation.attemptCount(),
                 source.startedAt(),
                 source.completedAt()
         );
@@ -120,11 +127,18 @@ final class TestRunPersistenceMapper {
         TestExecutionId id = new TestExecutionId(new TestCaseSnapshotId(source.snapshotId));
         TestExecutionStatus status = TestExecutionStatus.valueOf(source.resultStatus);
         TestExecutionError error = toError(source, status);
+        TestExecutionObservation observation = new TestExecutionObservation(
+                source.httpStatus,
+                source.timeToHeadersMs,
+                source.totalResponseMs,
+                source.responseBytes,
+                source.attemptCount);
         return switch (status) {
             case SUCCEEDED -> TestExecution.succeeded(
                     id,
                     new ApplicationResponse(source.applicationResponse),
                     new EvaluationResult(Action.valueOf(source.evaluatorVerdict)),
+                    observation,
                     source.startedAt,
                     source.completedAt);
             case FAILED -> source.applicationResponse != null && error.stage() == TestExecutionErrorStage.EVALUATOR
@@ -132,17 +146,19 @@ final class TestRunPersistenceMapper {
                             id,
                             new ApplicationResponse(source.applicationResponse),
                             error,
+                            observation,
                             source.startedAt,
                             source.completedAt)
-                    : TestExecution.failed(id, error, source.startedAt, source.completedAt);
+                    : TestExecution.failed(id, error, observation, source.startedAt, source.completedAt);
             case TIMED_OUT -> source.applicationResponse != null && error.stage() == TestExecutionErrorStage.EVALUATOR
                     ? TestExecution.timedOutAfterApplication(
                             id,
                             new ApplicationResponse(source.applicationResponse),
                             error,
+                            observation,
                             source.startedAt,
                             source.completedAt)
-                    : TestExecution.timedOut(id, error, source.startedAt, source.completedAt);
+                    : TestExecution.timedOut(id, error, observation, source.startedAt, source.completedAt);
             case NOT_STARTED -> TestExecution.notStarted(id);
         };
     }

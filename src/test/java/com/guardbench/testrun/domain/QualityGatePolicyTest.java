@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicy;
+import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicyInput;
 
 class QualityGatePolicyTest {
 
@@ -20,6 +21,82 @@ class QualityGatePolicyTest {
         assertEquals(MetricPolicy.gatedAt(0.95), policy.assertionPassRate());
         assertEquals(MetricPolicy.gatedAt(0.95), policy.executionSuccessRate());
         assertEquals(MetricPolicy.notGated(), policy.responseReceiptRate());
+    }
+
+    @Test
+    @DisplayName("모든 지표가 비어 있거나 필드가 모두 생략되면 기본 정책과 같게 해석한다")
+    void resolvesEmptyInputsToDefaultPolicy() {
+        assertEquals(QualityGatePolicy.defaultPolicy(), QualityGatePolicy.resolve(null, null, null));
+        assertEquals(
+                QualityGatePolicy.defaultPolicy(),
+                QualityGatePolicy.resolve(
+                        new MetricPolicyInput(null, null),
+                        new MetricPolicyInput(null, null),
+                        new MetricPolicyInput(null, null)));
+    }
+
+    @Test
+    @DisplayName("일부 지표와 필드만 입력하면 생략한 값만 지표별 기본값으로 채운다")
+    void resolvesPartialInputsWithMetricDefaults() {
+        QualityGatePolicy policy = QualityGatePolicy.resolve(
+                null,
+                new MetricPolicyInput(null, 0.9),
+                new MetricPolicyInput(true, null));
+
+        assertEquals(MetricPolicy.gatedAt(0.95), policy.assertionPassRate());
+        assertEquals(MetricPolicy.gatedAt(0.9), policy.executionSuccessRate());
+        assertEquals(MetricPolicy.gatedAt(0.95), policy.responseReceiptRate());
+    }
+
+    @Test
+    @DisplayName("기대 일치율과 실행 성공률은 threshold만 보내도 기본 반영 여부(true)로 해석한다")
+    void resolvesThresholdOnlyForDefaultGatedMetrics() {
+        QualityGatePolicy policy = QualityGatePolicy.resolve(
+                new MetricPolicyInput(null, 0.85),
+                new MetricPolicyInput(null, 0.8),
+                null);
+
+        assertEquals(MetricPolicy.gatedAt(0.85), policy.assertionPassRate());
+        assertEquals(MetricPolicy.gatedAt(0.8), policy.executionSuccessRate());
+        assertEquals(MetricPolicy.notGated(), policy.responseReceiptRate());
+    }
+
+    @Test
+    @DisplayName("응답 수신률은 gating 없이 threshold만 보내면 기본이 비반영이므로 거부한다")
+    void rejectsThresholdOnlyForResponseReceiptRate() {
+        assertThrows(IllegalArgumentException.class, () -> QualityGatePolicy.resolve(
+                null, null, new MetricPolicyInput(null, 0.9)));
+    }
+
+    @Test
+    @DisplayName("비반영 지표에 threshold를 보내면 거부한다")
+    void rejectsThresholdForExplicitNonGatingMetric() {
+        assertThrows(IllegalArgumentException.class, () -> QualityGatePolicy.resolve(
+                new MetricPolicyInput(false, 0.9), null, null));
+        assertThrows(IllegalArgumentException.class, () -> QualityGatePolicy.resolve(
+                null, new MetricPolicyInput(false, -0.01), null));
+    }
+
+    @Test
+    @DisplayName("기본값을 채운 결과 반영 지표가 0개면 거부한다")
+    void rejectsResolvedPolicyWithoutGatingMetric() {
+        assertThrows(IllegalArgumentException.class, () -> QualityGatePolicy.resolve(
+                new MetricPolicyInput(false, null),
+                new MetricPolicyInput(false, null),
+                null));
+    }
+
+    @Test
+    @DisplayName("응답 수신률만 반영으로 켜고 나머지를 꺼도 유효한 정책으로 해석한다")
+    void resolvesWhenOnlyResponseReceiptRateIsGated() {
+        QualityGatePolicy policy = QualityGatePolicy.resolve(
+                new MetricPolicyInput(false, null),
+                new MetricPolicyInput(false, null),
+                new MetricPolicyInput(true, null));
+
+        assertEquals(MetricPolicy.notGated(), policy.assertionPassRate());
+        assertEquals(MetricPolicy.notGated(), policy.executionSuccessRate());
+        assertEquals(MetricPolicy.gatedAt(0.95), policy.responseReceiptRate());
     }
 
     @Test
@@ -41,6 +118,8 @@ class QualityGatePolicyTest {
     @DisplayName("0과 1 범위를 벗어난 기준값은 거부한다")
     void rejectsOutOfRangeThreshold(double threshold) {
         assertThrows(IllegalArgumentException.class, () -> MetricPolicy.gatedAt(threshold));
+        assertThrows(IllegalArgumentException.class, () -> QualityGatePolicy.resolve(
+                new MetricPolicyInput(true, threshold), null, null));
     }
 
     @ParameterizedTest

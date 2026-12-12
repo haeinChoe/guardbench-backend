@@ -11,6 +11,7 @@ import com.guardbench.common.error.ApplicationException;
 import com.guardbench.testrun.application.port.out.EvaluatorMetricsView;
 import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
 import com.guardbench.testrun.application.port.out.LoadTestRunEvaluatorMetricsPort;
+import com.guardbench.testrun.application.port.out.TargetObservationSummaryView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunProgress;
 import com.guardbench.testrun.application.port.out.TargetReferenceView;
@@ -64,7 +65,7 @@ class GetTestRunEvaluatorMetricsServiceTest {
     private static TestRunDetail detailWithStatus(TestRunStatus status) {
         return new TestRunDetail(
                 901L, 1L, status, 1,
-                new TestRunProgress(1, 100.0), TARGET, null, null,
+                new TestRunProgress(1, 100.0), TARGET, null, null, TargetObservationSummaryView.empty(),
                 Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                 null, Instant.parse("2026-08-24T14:31:20Z"));
     }

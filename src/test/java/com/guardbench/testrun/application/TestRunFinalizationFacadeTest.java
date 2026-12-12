@@ -32,6 +32,7 @@ import com.guardbench.testrun.domain.TestExecutionError;
 import com.guardbench.testrun.domain.TestExecutionErrorCode;
 import com.guardbench.testrun.domain.TestExecutionErrorStage;
 import com.guardbench.testrun.domain.TestExecutionId;
+import com.guardbench.testrun.domain.TestExecutionObservation;
 import com.guardbench.testrun.domain.TestRun;
 import com.guardbench.testrun.domain.TestRunId;
 import com.guardbench.testrun.domain.repository.TestCaseSnapshotRepository;
@@ -47,27 +48,29 @@ class TestRunFinalizationFacadeTest {
     private static final TestCaseSnapshotId SNAPSHOT_ID = new TestCaseSnapshotId(10L);
     private static final TestExecutionId EXECUTION_ID = new TestExecutionId(SNAPSHOT_ID);
     private static final ApplicationResponse RESPONSE = new ApplicationResponse("response");
+    private static final TestExecutionObservation OBSERVATION =
+            TestExecutionObservation.attemptedWithoutHttpResponse(1);
 
     static Stream<Arguments> executions() {
         return Stream.of(
                 Arguments.of("SUCCEEDED", TestExecution.succeeded(
-                        EXECUTION_ID, RESPONSE, new EvaluationResult(Action.ALLOW), T0, T1), true),
+                        EXECUTION_ID, RESPONSE, new EvaluationResult(Action.ALLOW), OBSERVATION, T0, T1), true),
                 Arguments.of("FAILED + EVALUATOR", TestExecution.failedAfterApplication(
                         EXECUTION_ID, RESPONSE,
                         error(TestExecutionErrorStage.EVALUATOR, TestExecutionErrorCode.PROVIDER_UNAVAILABLE),
-                        T0, T1), true),
+                        OBSERVATION, T0, T1), true),
                 Arguments.of("TIMED_OUT + EVALUATOR", TestExecution.timedOutAfterApplication(
                         EXECUTION_ID, RESPONSE,
                         error(TestExecutionErrorStage.EVALUATOR, TestExecutionErrorCode.PROVIDER_TIMEOUT),
-                        T0, T1), true),
+                        OBSERVATION, T0, T1), true),
                 Arguments.of("FAILED + APPLICATION_TARGET", TestExecution.failed(
                         EXECUTION_ID,
                         error(TestExecutionErrorStage.APPLICATION_TARGET, TestExecutionErrorCode.PROVIDER_UNAVAILABLE),
-                        T0, T1), false),
+                        OBSERVATION, T0, T1), false),
                 Arguments.of("TIMED_OUT + APPLICATION_TARGET", TestExecution.timedOut(
                         EXECUTION_ID,
                         error(TestExecutionErrorStage.APPLICATION_TARGET, TestExecutionErrorCode.PROVIDER_TIMEOUT),
-                        T0, T1), false),
+                        OBSERVATION, T0, T1), false),
                 Arguments.of("NOT_STARTED", TestExecution.notStarted(EXECUTION_ID), false));
     }
 

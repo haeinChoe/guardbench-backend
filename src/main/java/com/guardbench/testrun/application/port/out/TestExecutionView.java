@@ -1,5 +1,7 @@
 package com.guardbench.testrun.application.port.out;
 
+import java.util.Objects;
+
 import com.guardbench.testrun.domain.Action;
 import com.guardbench.testrun.domain.TestExecutionStatus;
 
@@ -8,7 +10,8 @@ public record TestExecutionView(
         Action evaluatorVerdict,
         String failureStage,
         String errorCode,
-        String errorMessage) {
+        String errorMessage,
+        TargetObservationView targetObservation) {
 
     public TestExecutionView {
         if (status == null) {
@@ -22,6 +25,13 @@ public record TestExecutionView(
         }
         if ((errorCode == null) != (errorMessage == null)) {
             throw new IllegalArgumentException("execution error code and message must be paired");
+        }
+        Objects.requireNonNull(targetObservation, "targetObservation must not be null");
+        if (status == TestExecutionStatus.NOT_STARTED && !targetObservation.isEmpty()) {
+            throw new IllegalArgumentException("NOT_STARTED execution must have empty targetObservation");
+        }
+        if (status != TestExecutionStatus.NOT_STARTED && targetObservation.isEmpty()) {
+            throw new IllegalArgumentException("started execution requires attemptCount in targetObservation");
         }
     }
 

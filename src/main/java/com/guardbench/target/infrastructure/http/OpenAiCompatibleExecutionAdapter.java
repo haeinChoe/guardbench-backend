@@ -9,6 +9,7 @@ import com.guardbench.testrun.application.port.out.TargetExecutionPort;
 import com.guardbench.testrun.application.port.out.TargetExecutionRequest;
 import com.guardbench.testrun.application.port.out.TargetExecutionResult;
 import com.guardbench.testrun.application.port.out.TargetFailureCode;
+import com.guardbench.testrun.application.port.out.TargetObservation;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -58,22 +59,22 @@ final class OpenAiCompatibleExecutionAdapter implements TargetExecutionPort {
         return httpEndpointHttpClient.post(target.endpointUrl(), requestBody, this::normalizeResponse);
     }
 
-    private TargetExecutionResult normalizeResponse(byte[] body) {
+    private TargetExecutionResult normalizeResponse(byte[] body, TargetObservation observation) {
         try {
             JsonNode root = objectMapper.readTree(body);
             JsonNode choices = root == null || !root.isObject() ? null : root.get("choices");
             if (choices == null || !choices.isArray() || choices.isEmpty()) {
-                return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID);
+                return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID, observation);
             }
             JsonNode firstChoice = choices.get(0);
             JsonNode message = firstChoice == null || !firstChoice.isObject() ? null : firstChoice.get("message");
             JsonNode content = message == null || !message.isObject() ? null : message.get("content");
             if (content == null || !content.isTextual() || content.asText().isBlank()) {
-                return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID);
+                return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID, observation);
             }
-            return TargetExecutionResult.succeeded(content.asText());
+            return TargetExecutionResult.succeeded(content.asText(), observation);
         } catch (JacksonException exception) {
-            return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID);
+            return TargetExecutionResult.failed(TargetFailureCode.PROVIDER_RESPONSE_INVALID, observation);
         }
     }
 }

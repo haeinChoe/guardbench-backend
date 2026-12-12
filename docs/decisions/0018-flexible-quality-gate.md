@@ -9,7 +9,7 @@
 
 - ADR Status: ACCEPTED
 - Decision date: 2026-12-11
-- Related Issue: #46, #45; 대체 범위: ADR 0002·0003·0004의 `NOT_EVALUATED` metrics shape, `docs/domain/evaluation-contract.md`의 Quality Gate 절
+- Related Issue: #46, #45, #54(판정 정책 기본값 개정); 대체 범위: ADR 0002·0003·0004의 `NOT_EVALUATED` metrics shape, `docs/domain/evaluation-contract.md`의 Quality Gate 절
 
 ## Context
 
@@ -53,17 +53,22 @@
 TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다.
 
 - **반영 여부(`gating`)**
-- **기준값(`threshold`)**: `gating = true`이면 0~1 사이 값이 필수다. `gating = false`이면 두지 않는다.
+- **기준값(`threshold`)**: 0~1 사이 값. 반영하지 않는 지표에는 두지 않는다.
+
+사용자는 바꾸고 싶은 값만 입력한다. 정책, 각 지표, 지표의 `gating`·`threshold`는 모두 생략할 수 있고, 생략한 값만 그 지표의 기본값으로 채운다(2026-12-12 개정, #54).
+
+| 지표 | 기본 반영 여부 | 기본 기준값 |
+| --- | --- | --- |
+| 기대 일치율 | 반영 | 0.95 |
+| 실행 성공률 | 반영 | 0.95 |
+| 응답 수신률 | 반영하지 않음 | 0.95 |
 
 정책 규칙은 다음과 같다.
 
-- 정책을 주면 세 지표를 모두 적어야 한다.
-- 반영하는 지표는 최소 1개여야 한다. 위반하면 `400 VALIDATION_ERROR`로 거부한다.
-- 정책을 생략하면 다음 기본 정책을 쓴다.
-  - 기대 일치율: 반영, 0.95
-  - 실행 성공률: 반영, 0.95
-  - 응답 수신률: 반영하지 않음
-- 정책 전체가 HTTP idempotency fingerprint에 들어간다.
+- 반영하는 지표의 기준값을 생략하면 그 지표의 기본 기준값을 쓴다.
+- 반영하지 않는 지표에 기준값을 보내면 모순이므로 `400 VALIDATION_ERROR`로 거부한다. `gating`을 생략했으면 기본 반영 여부를 채운 뒤 판단한다.
+- 기본값을 채운 결과 반영하는 지표는 최소 1개여야 한다. 위반하면 `400 VALIDATION_ERROR`로 거부한다.
+- Run에는 기본값을 채운 최종 정책을 저장한다. HTTP idempotency fingerprint도 최종 정책 기준이므로, 결과가 같은 요청은 같은 요청이다.
 
 ### 지표 값
 
@@ -87,13 +92,12 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
 
 호환 경로를 두지 않는다. 이전 요청·응답 구조와 deprecated 필드(`metrics.assertionPassRate`, `metrics.executionSuccessRate`)를 제거한다. 공개 API 소비처는 Frontend뿐이며, 결정권자가 호환성 없이 바꾸도록 승인했다.
 
-요청 `TestRunCreateReq.qualityGatePolicy`(생략 가능):
+요청 `TestRunCreateReq.qualityGatePolicy`(생략 가능). 아래 요청은 실행 성공률 기준만 0.9로 바꾸고 응답 수신률을 기본 기준값으로 반영하며, 기대 일치율은 기본값(반영, 0.95)을 쓴다:
 
 ```json
 {
-  "assertionPassRate": { "gating": true, "threshold": 0.95 },
-  "executionSuccessRate": { "gating": true, "threshold": 0.9 },
-  "responseReceiptRate": { "gating": false }
+  "executionSuccessRate": { "threshold": 0.9 },
+  "responseReceiptRate": { "gating": true }
 }
 ```
 
@@ -162,7 +166,7 @@ TestRun을 만들 때 지표마다 두 값을 정하고, 그 Run에 고정한다
   - `ERROR` Run: 대상 준비 실패는 세 지표가 `null`, 실행했지만 성공이 0건인 Run은 지표를 계산
   - 경계값(`value == threshold`)
   - FAIL이 `NOT_EVALUATED`보다 우선하는지
-- 정책 검증 테스트: 반영 0개, 반영인데 기준값 없음, 반영하지 않는데 기준값 있음, 범위 밖 값
+- 정책 검증 테스트: 생략한 값의 지표별 기본값 채우기, 기본값을 채운 결과 반영 0개, 반영하지 않는데 기준값 있음, 범위 밖 값
 - 응답 수신률 집계 테스트: 위 표의 여섯 경우
 - Flyway: fresh DB 전체 적용과 직전 schema에서의 upgrade 검증
 - API 계약 테스트: 요청·응답 schema, 제거된 필드가 없는지, idempotency fingerprint
