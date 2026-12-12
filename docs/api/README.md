@@ -78,7 +78,7 @@ TestCaseSnapshot → OpenAI-compatible AI Application Target → Natural Languag
 ### TestRun 접수 — agreed contract
 
 - `POST /api/v1/test-runs`는 비동기 작업을 접수하고 `202 Accepted`를 반환한다.
-- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`마다 판정 반영 여부(`gating`)와 기준값(`threshold`)을 지정한다. 정책을 주면 세 지표를 모두 적고 최소 1개를 반영해야 하며, 0~1의 `threshold`는 반영 지표에만 둔다. 위반하면 `400 VALIDATION_ERROR`다. 생략하면 Assertion 통과율과 실행 성공률을 0.95로 반영하고 응답 수신률은 반영하지 않는다. 생성된 Run에 정책 스냅샷을 고정하며 정책 전체가 idempotency fingerprint에 들어간다.
+- TestRun 생성 요청의 선택적 `qualityGatePolicy`로 `assertionPassRate`, `executionSuccessRate`, `responseReceiptRate`마다 판정 반영 여부(`gating`)와 기준값(`threshold`)을 지정한다. 정책, 각 지표, 지표의 `gating`·`threshold`는 모두 생략할 수 있으며 생략한 값만 지표별 기본값(기대 일치율 반영·0.95, 실행 성공률 반영·0.95, 응답 수신률 비반영·반영 시 0.95)으로 채운다. 기본값을 채운 결과 최소 1개를 반영해야 하며, 0~1의 `threshold`는 반영 지표에만 둔다. 위반하면 `400 VALIDATION_ERROR`다. 생성된 Run에는 기본값을 채운 최종 정책 스냅샷을 고정하며, 최종 정책 전체가 idempotency fingerprint에 들어간다.
 - `Idempotency-Key`는 선택 사항이다. 키와 정규화된 요청 fingerprint가 같으면 기존 접수 결과를, 다르면 `409 IDEMPOTENCY_KEY_CONFLICT`를 반환한다. 생략하면 요청마다 새 TestRun을 만든다.
 - 요청 핵심은 `testSuiteId`와 단일 `HTTP_ENDPOINT` Application `target`이다. Classifier 설정은 서버 deployment configuration이 소유한다.
 - `target.identifier`는 OpenAI-compatible chat completions를 호출할 full HTTP/HTTPS URL이고 `target.model`은 필수다. `target.revision`만 선택 값이다.
