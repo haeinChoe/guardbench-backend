@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
+import com.guardbench.testrun.application.port.out.TargetHttpStatusCountView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testsupport.PostgresTestConfiguration;
 
@@ -128,6 +130,105 @@ class TestRunDetailPersistenceAdapterIntegrationTest {
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> insertQualityGateResult(60_051L, "PASS", 0.90, 0.95, false, 0.98, 0.95, true));
+    }
+
+    @Test
+    @DisplayName("실행 중인 TestRun의 Target 관측 요약은 지금까지 끝난 Snapshot만으로 계산한다")
+    void computesTargetObservationSummaryFromFinishedSnapshotsWhileRunning() {
+        insertSuite(50_061L);
+        insertTestRun(60_061L, 50_061L, "RUNNING", "8", null, true, false);
+        insertSnapshot(70_061L, 60_061L, 50_061L, 1L);
+        insertSnapshot(70_062L, 60_061L, 50_061L, 2L);
+        insertSnapshot(70_063L, 60_061L, 50_061L, 3L);
+
+        insertObservedExecution(70_061L, "SUCCEEDED", "resp", "ALLOW", null, null, null, 200, 20L, 120L, 256L, 1);
+        insertObservedExecution(
+                70_062L, "FAILED", null, null, "APPLICATION_TARGET", "PROVIDER_UNAVAILABLE", "오류",
+                500, 30L, 300L, 64L, 3);
+        // 70_063L은 아직 실행 중이므로 test_execution 행이 없다
+
+        TestRunDetail detail = port.load(60_061L).orElseThrow();
+        var summary = detail.targetObservationSummary();
+
+        assertEquals(2L, summary.responseTimeMs().sampleCount());
+        assertEquals(120L, summary.responseTimeMs().p50Ms());
+        assertEquals(300L, summary.responseTimeMs().p95Ms());
+        assertEquals(300L, summary.responseTimeMs().p99Ms());
+        assertEquals(300L, summary.responseTimeMs().maxMs());
+        assertEquals(0L, summary.timeoutCount());
+        assertEquals(List.of(
+                new TargetHttpStatusCountView(200, 1L),
+                new TargetHttpStatusCountView(500, 1L)), summary.httpStatusCounts());
+        assertEquals(0L, summary.noHeaderCount());
+    }
+
+    @Test
+    @DisplayName("한도 초과·헤더 미수신·Evaluator timeout·NOT_STARTED가 섞여도 Target 관측 요약을 정확히 집계한다")
+    void aggregatesObservationSummaryAcrossMixedOutcomes() {
+        insertSuite(50_071L);
+        insertTestRun(60_071L, 50_071L, "FINISHED", "9", "INCOMPLETE", true, true);
+        insertSnapshot(70_071L, 60_071L, 50_071L, 1L);
+        insertSnapshot(70_072L, 60_071L, 50_071L, 2L);
+        insertSnapshot(70_073L, 60_071L, 50_071L, 3L);
+        insertSnapshot(70_074L, 60_071L, 50_071L, 4L);
+        insertSnapshot(70_075L, 60_071L, 50_071L, 5L);
+
+        insertObservedExecution(70_071L, "SUCCEEDED", "resp", "ALLOW", null, null, null, 200, 10L, 100L, 128L, 1);
+        // Evaluator timeout -> Target 응답 시간은 포함, timeoutCount에는 미포함
+        insertObservedExecution(
+                70_072L, "TIMED_OUT", "resp", null, "EVALUATOR", "PROVIDER_TIMEOUT", "평가 시간 초과",
+                200, 10L, 50L, 64L, 1);
+        // Target 본문 중 한도 초과 -> 200 집계, totalResponseMs 제외, timeoutCount=1
+        insertObservedExecution(
+                70_073L, "TIMED_OUT", null, null, "APPLICATION_TARGET", "PROVIDER_TIMEOUT", "측정 한도 초과",
+                200, 15L, null, null, 3);
+        // Target 연결 실패 -> noHeaderCount=1
+        insertObservedExecution(
+                70_074L, "FAILED", null, null, "APPLICATION_TARGET", "PROVIDER_UNAVAILABLE", "연결 실패",
+                null, null, null, null, 3);
+        // NOT_STARTED -> 집계 제외
+        jdbcTemplate.update("INSERT INTO test_execution (snapshot_id, result_status) VALUES (?, 'NOT_STARTED')", 70_075L);
+
+        TestRunDetail detail = port.load(60_071L).orElseThrow();
+        var summary = detail.targetObservationSummary();
+
+        assertEquals(2L, summary.responseTimeMs().sampleCount());
+        assertEquals(50L, summary.responseTimeMs().p50Ms());
+        assertEquals(100L, summary.responseTimeMs().maxMs());
+        assertEquals(1L, summary.timeoutCount());
+        assertEquals(List.of(new TargetHttpStatusCountView(200, 3L)), summary.httpStatusCounts());
+        assertEquals(1L, summary.noHeaderCount());
+    }
+
+    private void insertSnapshot(long snapshotId, long testRunId, long suiteId, long testCaseId) {
+        jdbcTemplate.update("""
+                INSERT INTO test_case (
+                    id, test_suite_id, name, input, expected_action, severity, category, created_at, updated_at)
+                VALUES (?, ?, 'case', 'input', 'ALLOW', 'HIGH', 'PII', ?, ?)
+                ON CONFLICT (id) DO NOTHING
+                """, testCaseId, suiteId, Timestamp.from(T0), Timestamp.from(T0));
+        jdbcTemplate.update("""
+                INSERT INTO test_case_snapshot (
+                    id, test_run_id, source_test_case_id, name, input, expected_action, severity, category, created_at)
+                VALUES (?, ?, ?, 'case', 'input', 'ALLOW', 'HIGH', 'PII', ?)
+                """, snapshotId, testRunId, testCaseId, Timestamp.from(T0));
+    }
+
+    private void insertObservedExecution(
+            long snapshotId, String status, String applicationResponse, String evaluatorVerdict,
+            String errorStage, String errorCode, String errorMessage,
+            Integer httpStatus, Long timeToHeadersMs, Long totalResponseMs, Long responseBytes, int attemptCount) {
+        jdbcTemplate.update("""
+                INSERT INTO test_execution (
+                    snapshot_id, result_status, application_response, evaluator_verdict,
+                    error_stage, error_code, error_message,
+                    http_status, time_to_headers_ms, total_response_ms, response_bytes, attempt_count,
+                    started_at, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, snapshotId, status, applicationResponse, evaluatorVerdict,
+                errorStage, errorCode, errorMessage,
+                httpStatus, timeToHeadersMs, totalResponseMs, responseBytes, attemptCount,
+                Timestamp.from(T0), Timestamp.from(T0));
     }
 
     private void insertSuite(long id) {

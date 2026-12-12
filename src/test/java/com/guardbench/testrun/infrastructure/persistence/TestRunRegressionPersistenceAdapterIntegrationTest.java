@@ -111,8 +111,8 @@ class TestRunRegressionPersistenceAdapterIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO test_execution (
                     snapshot_id, result_status, application_response, evaluator_verdict,
-                    started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', ?, ?, ?, ?)
+                    attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', ?, ?, 1, ?, ?)
                 """, snapshotId, "response", verdict, Timestamp.from(T0), Timestamp.from(T0));
     }
 }

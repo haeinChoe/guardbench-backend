@@ -101,6 +101,11 @@ entity "test_execution" as execution {
     error_stage : VARCHAR(32)
     error_code : TEXT
     error_message : TEXT
+    http_status : INTEGER
+    time_to_headers_ms : BIGINT
+    total_response_ms : BIGINT
+    response_bytes : BIGINT
+    attempt_count : INTEGER
     started_at : TIMESTAMPTZ(6)
     completed_at : TIMESTAMPTZ(6)
 }

@@ -9,9 +9,15 @@ import java.util.Optional;
 
 import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
 import com.guardbench.testrun.application.port.out.QualityGateView;
+import com.guardbench.testrun.application.port.out.TargetHttpStatusCountView;
+import com.guardbench.testrun.application.port.out.TargetObservationSummaryView;
+import com.guardbench.testrun.application.port.out.TargetResponseTimeStatsView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunProgress;
 import com.guardbench.testrun.application.port.out.TargetReferenceView;
+import com.guardbench.testrun.domain.TargetObservationSummary;
+import com.guardbench.testrun.domain.TestExecutionErrorStage;
+import com.guardbench.testrun.domain.TestExecutionStatus;
 import com.guardbench.testrun.domain.TestRunExecutionOutcome;
 import com.guardbench.testrun.domain.TestRunStatus;
 
@@ -51,6 +57,13 @@ class TestRunDetailPersistenceAdapter implements LoadTestRunDetailPort {
             WHERE r.id = ?
             """;
 
+    private static final String OBSERVATION_SAMPLES_SQL = """
+            SELECT e.result_status, e.error_stage, e.http_status, e.total_response_ms
+            FROM test_case_snapshot s
+            JOIN test_execution e ON e.snapshot_id = s.id
+            WHERE s.test_run_id = ?
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     TestRunDetailPersistenceAdapter(JdbcTemplate jdbcTemplate) {
@@ -64,9 +77,10 @@ class TestRunDetailPersistenceAdapter implements LoadTestRunDetailPort {
     }
 
     private TestRunDetail mapDetail(ResultSet resultSet, int rowNumber) throws SQLException {
+        long testRunId = resultSet.getLong("id");
         String executionOutcome = resultSet.getString("execution_outcome");
         return new TestRunDetail(
-                resultSet.getLong("id"),
+                testRunId,
                 resultSet.getLong("test_suite_id"),
                 TestRunStatus.valueOf(resultSet.getString("status")),
                 resultSet.getInt("test_case_count"),
@@ -81,10 +95,38 @@ class TestRunDetailPersistenceAdapter implements LoadTestRunDetailPort {
                         resultSet.getString("target_model")),
                 executionOutcome == null ? null : TestRunExecutionOutcome.valueOf(executionOutcome),
                 mapQualityGate(resultSet),
+                loadObservationSummary(testRunId),
                 toInstant(resultSet, "created_at"),
                 toInstant(resultSet, "started_at"),
                 toInstant(resultSet, "completed_at"),
                 toInstant(resultSet, "updated_at"));
+    }
+
+    private TargetObservationSummaryView loadObservationSummary(long testRunId) {
+        List<TargetObservationSummary.Sample> samples = jdbcTemplate.query(
+                OBSERVATION_SAMPLES_SQL,
+                (rs, rowNum) -> {
+                    String errorStage = rs.getString("error_stage");
+                    return new TargetObservationSummary.Sample(
+                            TestExecutionStatus.valueOf(rs.getString("result_status")),
+                            errorStage == null ? null : TestExecutionErrorStage.valueOf(errorStage),
+                            TestExecutionViewRowMapper.getNullableInteger(rs, "http_status"),
+                            TestExecutionViewRowMapper.getNullableLong(rs, "total_response_ms"));
+                },
+                testRunId);
+        TargetObservationSummary summary = TargetObservationSummary.from(samples);
+        return new TargetObservationSummaryView(
+                new TargetResponseTimeStatsView(
+                        summary.responseTimeMs().sampleCount(),
+                        summary.responseTimeMs().p50Ms(),
+                        summary.responseTimeMs().p95Ms(),
+                        summary.responseTimeMs().p99Ms(),
+                        summary.responseTimeMs().maxMs()),
+                summary.timeoutCount(),
+                summary.httpStatusCounts().stream()
+                        .map(entry -> new TargetHttpStatusCountView(entry.httpStatus(), entry.count()))
+                        .toList(),
+                summary.noHeaderCount());
     }
 
     private QualityGateView mapQualityGate(ResultSet resultSet) throws SQLException {

@@ -448,8 +448,8 @@ class SqsReliabilityConvergenceIntegrationTest {
     private void insertTerminalExecution(long snapshotId) {
         jdbcTemplate.update(
                 """
-                INSERT INTO test_execution(snapshot_id, result_status, application_response, evaluator_verdict, started_at, completed_at)
-                VALUES (?, 'SUCCEEDED', 'stub-response', 'ALLOW', clock_timestamp(), clock_timestamp())
+                INSERT INTO test_execution(snapshot_id, result_status, application_response, evaluator_verdict, attempt_count, started_at, completed_at)
+                VALUES (?, 'SUCCEEDED', 'stub-response', 'ALLOW', 1, clock_timestamp(), clock_timestamp())
                 """,
                 snapshotId);
     }

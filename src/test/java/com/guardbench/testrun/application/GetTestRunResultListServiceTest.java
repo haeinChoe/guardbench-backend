@@ -13,6 +13,8 @@ import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
 import com.guardbench.testrun.application.port.out.LoadTestRunResultListPort;
 import com.guardbench.testrun.application.port.out.PageCriteria;
 import com.guardbench.testrun.application.port.out.PageResult;
+import com.guardbench.testrun.application.port.out.TargetObservationSummaryView;
+import com.guardbench.testrun.application.port.out.TargetObservationView;
 import com.guardbench.testrun.application.port.out.TestExecutionView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunProgress;
@@ -39,7 +41,8 @@ class GetTestRunResultListServiceTest {
         TestRunDetail finishedTestRun = detailWithStatus(TestRunStatus.FINISHED);
         TestRunResultItem resultItem = new TestRunResultItem(
                 1001L, 10L, "case", "input", Action.BLOCK, Severity.HIGH, "category",
-                new TestExecutionView(TestExecutionStatus.SUCCEEDED, Action.ALLOW, null, null, null),
+                new TestExecutionView(TestExecutionStatus.SUCCEEDED, Action.ALLOW, null, null, null,
+                        TargetObservationView.attemptedWithoutHttpResponse(1)),
                 "FAIL", "FALSE_NEGATIVE", null);
         PageResult<TestRunResultItem> expected =
                 PageResult.of(List.of(resultItem), new PageCriteria(1, 20), 1L);
@@ -88,7 +91,7 @@ class GetTestRunResultListServiceTest {
     private static TestRunDetail detailWithStatus(TestRunStatus status) {
         return new TestRunDetail(
                 901L, 1L, status, 253,
-                new TestRunProgress(253, 100.0), TARGET, null, null,
+                new TestRunProgress(253, 100.0), TARGET, null, null, TargetObservationSummaryView.empty(),
                 Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                 null, Instant.parse("2026-08-24T14:31:20Z"));
     }

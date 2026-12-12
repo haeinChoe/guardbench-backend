@@ -13,14 +13,17 @@ class TestExecutionTest {
 
     private static final Instant STARTED_AT = Instant.parse("2026-08-25T00:00:00Z");
     private static final Instant COMPLETED_AT = Instant.parse("2026-08-25T00:00:01Z");
+    private static final TestExecutionObservation DEFAULT_OBSERVATION =
+            TestExecutionObservation.attempted(1, 200, 10L, 25L, 64L);
 
     @Test
-    @DisplayName("SUCCEEDED 실행은 Application response, Evaluator verdict와 lifecycle 시각을 가진다")
+    @DisplayName("SUCCEEDED 실행은 Application response, Evaluator verdict, 관측 값과 lifecycle 시각을 가진다")
     void succeededExecutionContainsApplicationAndEvaluationResults() {
         TestExecution execution = TestExecution.succeeded(
                 executionId(),
                 new ApplicationResponse("natural language response"),
                 new EvaluationResult(Action.ALLOW),
+                DEFAULT_OBSERVATION,
                 STARTED_AT,
                 COMPLETED_AT
         );
@@ -28,23 +31,26 @@ class TestExecutionTest {
         assertEquals(TestExecutionStatus.SUCCEEDED, execution.status());
         assertEquals(new ApplicationResponse("natural language response"), execution.applicationResponse());
         assertEquals(new EvaluationResult(Action.ALLOW), execution.evaluationResult());
+        assertEquals(DEFAULT_OBSERVATION, execution.observation());
         assertNull(execution.error());
         assertEquals(STARTED_AT, execution.startedAt());
         assertEquals(COMPLETED_AT, execution.completedAt());
     }
 
     @Test
-    @DisplayName("FAILED 실행은 허용된 오류 code와 외부 공개용으로 가공된 detail만 가진다")
+    @DisplayName("FAILED 실행은 허용된 오류 code, 관측 값과 외부 공개용으로 가공된 detail만 가진다")
     void failedExecutionContainsOnlySafeError() {
         TestExecutionError error = new TestExecutionError(
                 TestExecutionErrorStage.APPLICATION_TARGET,
                 TestExecutionErrorCode.PROVIDER_UNAVAILABLE,
                 "Provider is temporarily unavailable."
         );
+        TestExecutionObservation observation = TestExecutionObservation.attempted(2, 503, 12L, 18L, 32L);
 
         TestExecution execution = TestExecution.failed(
                 executionId(),
                 error,
+                observation,
                 STARTED_AT,
                 COMPLETED_AT
         );
@@ -52,6 +58,7 @@ class TestExecutionTest {
         assertEquals(TestExecutionStatus.FAILED, execution.status());
         assertNull(execution.evaluationResult());
         assertEquals(error, execution.error());
+        assertEquals(observation, execution.observation());
         assertEquals(STARTED_AT, execution.startedAt());
         assertEquals(COMPLETED_AT, execution.completedAt());
     }
@@ -70,6 +77,7 @@ class TestExecutionTest {
                 () -> TestExecution.timedOut(
                         executionId(),
                         wrongError,
+                        TestExecutionObservation.attemptedWithoutHttpResponse(1),
                         STARTED_AT,
                         COMPLETED_AT
                 )
@@ -85,6 +93,7 @@ class TestExecutionTest {
                         executionId(),
                         new ApplicationResponse("response"),
                         new EvaluationResult(Action.ALLOW),
+                        DEFAULT_OBSERVATION,
                         null,
                         COMPLETED_AT
                 )
@@ -100,6 +109,7 @@ class TestExecutionTest {
                         executionId(),
                         new TestExecutionError(TestExecutionErrorStage.APPLICATION_TARGET,
                                 TestExecutionErrorCode.PROVIDER_UNAVAILABLE, "Provider is unavailable."),
+                        TestExecutionObservation.attemptedWithoutHttpResponse(1),
                         COMPLETED_AT,
                         STARTED_AT
                 )
@@ -107,7 +117,23 @@ class TestExecutionTest {
     }
 
     @Test
-    @DisplayName("NOT_STARTED 실행은 Application response, verdict, 오류와 lifecycle 시각을 가지지 않는다")
+    @DisplayName("terminal 실행은 attemptCount가 비어 있는 empty 관측 값을 허용하지 않는다")
+    void rejectsStartedExecutionWithEmptyObservation() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TestExecution.succeeded(
+                        executionId(),
+                        new ApplicationResponse("response"),
+                        new EvaluationResult(Action.ALLOW),
+                        TestExecutionObservation.empty(),
+                        STARTED_AT,
+                        COMPLETED_AT
+                )
+        );
+    }
+
+    @Test
+    @DisplayName("NOT_STARTED 실행은 Application response, verdict, 오류, 관측 값과 lifecycle 시각을 가지지 않는다")
     void notStartedExecutionContainsNeitherResultErrorNorTimeline() {
         TestExecution execution = TestExecution.notStarted(executionId());
 
@@ -115,6 +141,7 @@ class TestExecutionTest {
         assertNull(execution.applicationResponse());
         assertNull(execution.evaluationResult());
         assertNull(execution.error());
+        assertEquals(TestExecutionObservation.empty(), execution.observation());
         assertNull(execution.startedAt());
         assertNull(execution.completedAt());
     }

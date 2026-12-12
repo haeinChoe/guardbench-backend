@@ -21,11 +21,11 @@ import com.guardbench.testsupport.PostgresTestConfiguration;
 class PersistenceFoundationIntegrationTest {
 
     @Test
-    @DisplayName("빈 PostgreSQL에 V1부터 V5까지 Flyway 스키마를 순서대로 적용한다")
+    @DisplayName("빈 PostgreSQL에 V1부터 V6까지 Flyway 스키마를 순서대로 적용한다")
     void appliesApprovedSchemaToPostgreSql(@Autowired Flyway flyway, @Autowired JdbcTemplate jdbcTemplate) {
         MigrationInfo current = flyway.info().current();
         assertNotNull(current);
-        assertEquals("5", current.getVersion().getVersion());
+        assertEquals("6", current.getVersion().getVersion());
         Integer tableCount = jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name IN (
@@ -52,6 +52,7 @@ class PersistenceFoundationIntegrationTest {
                   AND constraint_name IN ('fk_snapshot_source_test_case', 'fk_test_run_suite')
                 """, Integer.class));
         assertSelectableQualityGateSchema(jdbcTemplate, "public");
+        assertTargetObservationSchema(jdbcTemplate, "public");
         assertEquals(1, jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM information_schema.table_constraints
                 WHERE table_schema = 'public'
@@ -99,7 +100,7 @@ class PersistenceFoundationIntegrationTest {
                     .load();
             upgradeFlyway.migrate();
 
-            assertEquals("5", upgradeFlyway.info().current().getVersion().getVersion());
+            assertEquals("6", upgradeFlyway.info().current().getVersion().getVersion());
             assertEquals(1, jdbcTemplate.queryForObject("""
                     SELECT count(*) FROM information_schema.tables
                     WHERE table_schema = ? AND table_name = 'test_case_bulk_idempotency'
@@ -119,7 +120,7 @@ class PersistenceFoundationIntegrationTest {
     }
 
     @Test
-    @DisplayName("V4 PostgreSQL에는 V5만 적용해 Quality Gate 컬럼을 선택 가능한 지표 구조로 바꾼다")
+    @DisplayName("V4 PostgreSQL에는 V5를 적용해 Quality Gate 컬럼을 선택 가능한 지표 구조로 바꾼다")
     void upgradesExistingV4SchemaToSelectableQualityGate(
             @Autowired Flyway applicationFlyway,
             @Autowired JdbcTemplate jdbcTemplate) {
@@ -143,6 +144,7 @@ class PersistenceFoundationIntegrationTest {
                     .defaultSchema(schema)
                     .schemas(schema)
                     .locations("classpath:db/migration")
+                    .target("5")
                     .load();
 
             assertEquals(1, upgradeFlyway.migrate().migrationsExecuted);
@@ -152,6 +154,62 @@ class PersistenceFoundationIntegrationTest {
         } finally {
             jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         }
+    }
+
+    @Test
+    @DisplayName("V5 PostgreSQL에는 V6만 적용해 test_execution에 Target 관측 컬럼과 제약을 추가한다")
+    void upgradesExistingV5SchemaToTargetObservations(
+            @Autowired Flyway applicationFlyway,
+            @Autowired JdbcTemplate jdbcTemplate) {
+        String schema = "flyway_v6_upgrade_test";
+        jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        jdbcTemplate.execute("CREATE SCHEMA " + schema);
+
+        try {
+            Flyway v5Flyway = Flyway.configure()
+                    .dataSource(applicationFlyway.getConfiguration().getDataSource())
+                    .defaultSchema(schema)
+                    .schemas(schema)
+                    .locations("classpath:db/migration")
+                    .target("5")
+                    .load();
+            v5Flyway.migrate();
+            assertEquals("5", v5Flyway.info().current().getVersion().getVersion());
+
+            Flyway upgradeFlyway = Flyway.configure()
+                    .dataSource(applicationFlyway.getConfiguration().getDataSource())
+                    .defaultSchema(schema)
+                    .schemas(schema)
+                    .locations("classpath:db/migration")
+                    .load();
+
+            assertEquals(1, upgradeFlyway.migrate().migrationsExecuted);
+            assertEquals("6", upgradeFlyway.info().current().getVersion().getVersion());
+            upgradeFlyway.validate();
+            assertTargetObservationSchema(jdbcTemplate, schema);
+        } finally {
+            jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
+    }
+
+    private static void assertTargetObservationSchema(JdbcTemplate jdbcTemplate, String schema) {
+        assertEquals(5, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = ? AND table_name = 'test_execution'
+                  AND column_name IN (
+                    'http_status', 'time_to_headers_ms', 'total_response_ms',
+                    'response_bytes', 'attempt_count')
+                """, Integer.class, schema));
+        assertEquals(5, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM information_schema.table_constraints
+                WHERE table_schema = ? AND table_name = 'test_execution'
+                  AND constraint_name IN (
+                    'ck_execution_http_status_range',
+                    'ck_execution_headers_observation_pair',
+                    'ck_execution_observation_non_negative',
+                    'ck_execution_body_observation_consistency',
+                    'ck_execution_attempt_count')
+                """, Integer.class, schema));
     }
 
     private static void assertSelectableQualityGateSchema(JdbcTemplate jdbcTemplate, String schema) {

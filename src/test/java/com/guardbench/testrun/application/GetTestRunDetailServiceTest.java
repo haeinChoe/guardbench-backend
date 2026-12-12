@@ -9,6 +9,7 @@ import java.util.Optional;
 import com.guardbench.common.error.ApplicationErrorCode;
 import com.guardbench.common.error.ApplicationException;
 import com.guardbench.testrun.application.port.out.LoadTestRunDetailPort;
+import com.guardbench.testrun.application.port.out.TargetObservationSummaryView;
 import com.guardbench.testrun.application.port.out.TestRunDetail;
 import com.guardbench.testrun.application.port.out.TestRunProgress;
 import com.guardbench.testrun.application.port.out.TargetReferenceView;
@@ -27,7 +28,7 @@ class GetTestRunDetailServiceTest {
     void returnsDetailWhenTestRunExists() {
         TestRunDetail expected = new TestRunDetail(
                 901L, 1L, TestRunStatus.RUNNING, 253,
-                new TestRunProgress(120, 47.43), TARGET, null, null,
+                new TestRunProgress(120, 47.43), TARGET, null, null, TargetObservationSummaryView.empty(),
                 Instant.parse("2026-08-24T14:30:00Z"), Instant.parse("2026-08-24T14:30:03Z"),
                 null, Instant.parse("2026-08-24T14:31:20Z"));
         LoadTestRunDetailPort port = testRunId -> Optional.of(expected);

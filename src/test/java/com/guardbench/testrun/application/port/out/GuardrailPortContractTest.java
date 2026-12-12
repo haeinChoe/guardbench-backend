@@ -94,5 +94,22 @@ class GuardrailPortContractTest {
             assertFalse(result.isSuccess());
             assertEquals(TargetFailureCode.PROVIDER_TIMEOUT, result.failureCode());
         }
+
+        @Test
+        @DisplayName("TargetObservation은 일관되지 않은 헤더·본문 관측 값 조합을 거부한다")
+        void validatesTargetObservationInvariants() {
+            TargetObservation full = TargetObservation.completed(200, 10L, 25L, 128L);
+            assertEquals(200, full.httpStatus());
+            assertEquals(25L, full.totalResponseMs());
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TargetObservation(200, null, null, null));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TargetObservation(99, 10L, null, null));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TargetObservation(200, 20L, 10L, 100L));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new TargetObservation(200, 10L, 20L, null));
+        }
     }
 }

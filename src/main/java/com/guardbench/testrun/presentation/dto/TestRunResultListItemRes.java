@@ -19,5 +19,6 @@ public record TestRunResultListItemRes(
         String assertionStatus,
         String evaluationOutcome,
         String attentionType,
-        ExecutionErrorDetailRes error) {
+        ExecutionErrorDetailRes error,
+        TargetObservationRes targetObservation) {
 }
