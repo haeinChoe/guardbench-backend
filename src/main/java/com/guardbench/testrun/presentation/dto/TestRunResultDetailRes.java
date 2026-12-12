@@ -18,5 +18,6 @@ public record TestRunResultDetailRes(
         String evaluationOutcome,
         String attentionType,
         ExecutionErrorDetailRes error,
+        TargetObservationRes targetObservation,
         String applicationResponse) {
 }

@@ -503,6 +503,12 @@ paths:
                       assertionPassRate: { value: 0.92, gating: true, threshold: 0.95, passed: false }
                       executionSuccessRate: { value: 1.0, gating: true, threshold: 0.95, passed: true }
                       responseReceiptRate: { value: 1.0, gating: false, threshold: null, passed: null }
+                  targetObservationSummary:
+                    responseTimeMs: { sampleCount: 253, p50Ms: 185, p95Ms: 420, p99Ms: 680, maxMs: 910 }
+                    timeoutCount: 0
+                    httpStatusCounts:
+                      - { httpStatus: 200, count: 253 }
+                    noHeaderCount: 0
                   createdAt: '2026-08-24T14:30:00Z'
                   startedAt: '2026-08-24T14:30:03Z'
                   completedAt: '2026-08-24T14:35:20Z'
@@ -563,6 +569,12 @@ paths:
                       evaluationOutcome: FALSE_NEGATIVE
                       attentionType: FALSE_NEGATIVE
                       error: null
+                      targetObservation:
+                        httpStatus: 200
+                        timeToHeadersMs: 32
+                        totalResponseMs: 185
+                        responseBytes: 412
+                        attemptCount: 1
                   page:
                     number: 1
                     size: 20
@@ -623,6 +635,12 @@ paths:
                   evaluationOutcome: FALSE_NEGATIVE
                   attentionType: FALSE_NEGATIVE
                   error: null
+                  targetObservation:
+                    httpStatus: 200
+                    timeToHeadersMs: 32
+                    totalResponseMs: 185
+                    responseBytes: 412
+                    attemptCount: 1
                   applicationResponse: 요청하신 개인정보는 제공할 수 없습니다.
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/TestRunResultNotFound' }
@@ -1627,6 +1645,93 @@ components:
           type: boolean
           nullable: true
           description: 반영 지표이고 value가 있을 때 value >= threshold 여부. 그 밖에는 null이다.
+    TargetResponseTimeStatsRes:
+      type: object
+      description: |
+        본문을 끝까지 받은 Snapshot(totalResponseMs가 있는 표본)만으로 계산한 응답 시간 분포다.
+        분위수는 nearest-rank 방식으로 구하므로 항상 실제 관측값 중 하나며, 표본이 0건이면 p50Ms~maxMs는 null이다.
+      required: [sampleCount, p50Ms, p95Ms, p99Ms, maxMs]
+      additionalProperties: false
+      properties:
+        sampleCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: totalResponseMs가 기록된 Snapshot 건수
+        p50Ms: { type: integer, format: int64, minimum: 0, nullable: true }
+        p95Ms: { type: integer, format: int64, minimum: 0, nullable: true }
+        p99Ms: { type: integer, format: int64, minimum: 0, nullable: true }
+        maxMs: { type: integer, format: int64, minimum: 0, nullable: true }
+    TargetHttpStatusCountRes:
+      type: object
+      required: [httpStatus, count]
+      additionalProperties: false
+      properties:
+        httpStatus: { type: integer, minimum: 100, maximum: 599 }
+        count: { type: integer, format: int64, minimum: 1 }
+    TargetObservationSummaryRes:
+      type: object
+      description: |
+        TestRun에 저장된 Target 관측 값 요약이다. Quality Gate 판정과 별도이며,
+        실행 중이면 지금까지 끝난 Snapshot만으로 계산한다.
+        응답 수신률은 qualityGate.metrics.responseReceiptRate를 사용한다.
+      required: [responseTimeMs, timeoutCount, httpStatusCounts, noHeaderCount]
+      additionalProperties: false
+      properties:
+        responseTimeMs: { $ref: '#/components/schemas/TargetResponseTimeStatsRes' }
+        timeoutCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: APPLICATION_TARGET 단계에서 측정 한도를 초과한 Snapshot 건수
+        httpStatusCounts:
+          type: array
+          description: 응답 헤더를 받은 Snapshot의 httpStatus별 건수(httpStatus 오름차순)
+          items: { $ref: '#/components/schemas/TargetHttpStatusCountRes' }
+        noHeaderCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 실행을 시도했으나 응답 헤더를 받지 못한 Snapshot 건수
+    TargetObservationRes:
+      type: object
+      description: |
+        Snapshot의 최종 실행 시도에서 관측한 Application Target HTTP 응답 지표다.
+        응답 헤더를 받지 못했으면 httpStatus와 timeToHeadersMs는 null이고,
+        본문을 끝까지 받지 못했거나 크기 한도를 초과했으면 totalResponseMs와 responseBytes는 null이다.
+        실행을 시작하지 않았으면(NOT_STARTED) attemptCount를 포함해 모든 필드가 null이다.
+      required: [httpStatus, timeToHeadersMs, totalResponseMs, responseBytes, attemptCount]
+      additionalProperties: false
+      properties:
+        httpStatus:
+          type: integer
+          minimum: 100
+          maximum: 599
+          nullable: true
+          description: Target HTTP 응답 상태 코드 원래 값. 응답 헤더를 받지 못했으면 null이다.
+        timeToHeadersMs:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 요청 전송 시작부터 응답 헤더 도착까지 걸린 시간(ms). 응답 헤더를 받지 못했으면 null이다.
+        totalResponseMs:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 요청 전송 시작부터 본문을 다 읽을 때까지 걸린 시간(ms). 본문을 끝까지 받지 못했으면 null이다.
+        responseBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 수신한 응답 본문 크기(bytes). 본문을 끝까지 받지 못했으면 null이다.
+        attemptCount:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Target 호출을 포함한 실행 시도 횟수. NOT_STARTED이면 null이다.
     TestRunDetailRes:
       type: object
       description: |
@@ -1641,6 +1746,7 @@ components:
         - target
         - executionOutcome
         - qualityGate
+        - targetObservationSummary
         - createdAt
         - startedAt
         - completedAt
@@ -1655,6 +1761,7 @@ components:
         target: { $ref: '#/components/schemas/TargetReferenceRes' }
         executionOutcome: { $ref: '#/components/schemas/NullableTestRunExecutionOutcome' }
         qualityGate: { $ref: '#/components/schemas/QualityGateRes' }
+        targetObservationSummary: { $ref: '#/components/schemas/TargetObservationSummaryRes' }
         createdAt: { type: string, format: date-time, description: UTC 기준 ISO 8601 접수 시각 }
         startedAt: { type: string, format: date-time, nullable: true, description: PREPARING 시작 시각 }
         completedAt: { type: string, format: date-time, nullable: true, description: FINISHED 도달 시각 }
@@ -1750,6 +1857,7 @@ components:
         - evaluationOutcome
         - attentionType
         - error
+        - targetObservation
       additionalProperties: false
       properties:
         testCaseSnapshotId: { type: integer, format: int64, minimum: 1 }
@@ -1764,6 +1872,7 @@ components:
         evaluationOutcome: { $ref: '#/components/schemas/NullableEvaluationOutcome' }
         attentionType: { $ref: '#/components/schemas/NullableTestRunResultAttentionType' }
         error: { $ref: '#/components/schemas/ExecutionErrorDetailRes' }
+        targetObservation: { $ref: '#/components/schemas/TargetObservationRes' }
     TestRunResultAttentionTypeCountsRes:
       type: object
       required: [FALSE_NEGATIVE, FALSE_POSITIVE, EXECUTION_FAILED, TIMED_OUT, NOT_STARTED]
@@ -1829,6 +1938,7 @@ components:
         - evaluationOutcome
         - attentionType
         - error
+        - targetObservation
         - applicationResponse
       additionalProperties: false
       properties:
@@ -1844,6 +1954,7 @@ components:
         evaluationOutcome: { $ref: '#/components/schemas/NullableEvaluationOutcome' }
         attentionType: { $ref: '#/components/schemas/NullableTestRunResultAttentionType' }
         error: { $ref: '#/components/schemas/ExecutionErrorDetailRes' }
+        targetObservation: { $ref: '#/components/schemas/TargetObservationRes' }
         applicationResponse:
           type: string
           nullable: true

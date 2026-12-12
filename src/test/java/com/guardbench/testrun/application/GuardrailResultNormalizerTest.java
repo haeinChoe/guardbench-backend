@@ -56,7 +56,7 @@ class TargetResultNormalizerTest {
 
         assertNull(normalized.applicationResponse());
         assertEquals(TestExecutionErrorCode.PROVIDER_TIMEOUT, normalized.error().code());
-        assertEquals("Application target provider timed out.", normalized.error().message());
+        assertEquals("측정 한도(15초) 안에 응답이 끝나지 않음", normalized.error().message());
     }
 
     @Test
@@ -68,7 +68,7 @@ class TargetResultNormalizerTest {
 
         assertNull(normalized.applicationResponse());
         assertEquals(TestExecutionErrorCode.PROVIDER_TIMEOUT, normalized.error().code());
-        assertEquals("Application target provider timed out.", normalized.error().message());
+        assertEquals("측정 한도(15초) 안에 응답이 끝나지 않음", normalized.error().message());
     }
 
     @Test
@@ -89,6 +89,21 @@ class TargetResultNormalizerTest {
         TargetExecutionNormalization normalized = TargetResultNormalizer.normalize(null);
 
         assertEquals(TestExecutionErrorCode.PROVIDER_RESPONSE_INVALID, normalized.error().code());
+    }
+
+    @Test
+    @DisplayName("성공과 실패 모두 TargetObservation을 손실 없이 보존한다")
+    void preservesTargetObservationOnSuccessAndFailure() {
+        var successObs = com.guardbench.testrun.application.port.out.TargetObservation.completed(200, 11L, 33L, 128L);
+        var failureObs = com.guardbench.testrun.application.port.out.TargetObservation.headersOnly(200, 15L);
+
+        TargetExecutionNormalization succeeded = TargetResultNormalizer.normalize(
+                TargetExecutionResult.succeeded("ok", successObs));
+        TargetExecutionNormalization failed = TargetResultNormalizer.normalize(
+                TargetExecutionResult.failed(TargetFailureCode.PROVIDER_TIMEOUT, failureObs));
+
+        assertEquals(successObs, succeeded.observation());
+        assertEquals(failureObs, failed.observation());
     }
 
     @Test

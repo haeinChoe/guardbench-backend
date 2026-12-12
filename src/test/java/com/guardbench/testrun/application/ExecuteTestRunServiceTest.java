@@ -32,6 +32,7 @@ import com.guardbench.testrun.application.port.out.TargetExecutionPort;
 import com.guardbench.testrun.application.port.out.TargetExecutionRequest;
 import com.guardbench.testrun.application.port.out.TargetExecutionResult;
 import com.guardbench.testrun.application.port.out.TargetFailureCode;
+import com.guardbench.testrun.application.port.out.TargetObservation;
 import com.guardbench.testrun.application.port.out.TargetProviderException;
 import com.guardbench.testrun.application.port.out.LoadExecutionContextPort;
 import com.guardbench.testrun.application.port.out.OutboxEventRecord;
@@ -44,6 +45,7 @@ import com.guardbench.testrun.domain.TestCaseSnapshotId;
 import com.guardbench.testrun.domain.TestExecution;
 import com.guardbench.testrun.domain.TestExecutionErrorCode;
 import com.guardbench.testrun.domain.TestExecutionId;
+import com.guardbench.testrun.domain.TestExecutionObservation;
 import com.guardbench.testrun.domain.TestExecutionStatus;
 import com.guardbench.testrun.domain.repository.TestExecutionRepository;
 
@@ -345,6 +347,46 @@ class ExecuteTestRunServiceTest {
         }
 
         @Test
+        @DisplayName("재시도 후 성공하면 마지막 시도의 관측 값과 attemptCount를 TestExecution에 저장한다")
+        void storesLastAttemptObservationAndAttemptCountAfterRetry() {
+            contextPort.setContext(SNAPSHOT_ID, defaultContext());
+            claimPort.willAcquireWithAttempt(SNAPSHOT_ID, 1);
+            guardrailPort.willReturn(TargetExecutionResult.failed(
+                    TargetFailureCode.PROVIDER_TIMEOUT,
+                    TargetObservation.headersOnly(200, 100L)));
+            assertEquals(ExecuteTestRunService.ExecutionOutcome.PROVIDER_FAILED_RETRYABLE,
+                    service.execute(SNAPSHOT_ID));
+
+            claimPort.willAcquireWithAttempt(SNAPSHOT_ID, 2);
+            guardrailPort.willReturn(TargetExecutionResult.succeeded(
+                    "final response",
+                    TargetObservation.completed(200, 15L, 45L, 128L)));
+            evaluatorPort.willReturn(EvaluatorExecutionResult.succeeded("ALLOW"));
+
+            assertEquals(ExecuteTestRunService.ExecutionOutcome.EXECUTED, service.execute(SNAPSHOT_ID));
+
+            TestExecution saved = executionRepository.savedExecutions().getFirst();
+            assertEquals(TestExecutionObservation.attempted(2, 200, 15L, 45L, 128L), saved.observation());
+        }
+
+        @Test
+        @DisplayName("Target timeout 소진 시 헤더 관측 값, attemptCount와 측정 한도 안내 문구를 저장한다")
+        void storesObservationAndMessageWhenTargetTimeoutExhausted() {
+            contextPort.setContext(SNAPSHOT_ID, defaultContext());
+            claimPort.willAcquireWithAttempt(SNAPSHOT_ID, 3);
+            guardrailPort.willReturn(TargetExecutionResult.failed(
+                    TargetFailureCode.PROVIDER_TIMEOUT,
+                    TargetObservation.headersOnly(200, 12L)));
+
+            assertEquals(ExecuteTestRunService.ExecutionOutcome.EXECUTED, service.execute(SNAPSHOT_ID));
+
+            TestExecution saved = executionRepository.savedExecutions().getFirst();
+            assertEquals(TestExecutionStatus.TIMED_OUT, saved.status());
+            assertEquals("측정 한도(15초) 안에 응답이 끝나지 않음", saved.error().message());
+            assertEquals(TestExecutionObservation.attempted(3, 200, 12L, null, null), saved.observation());
+        }
+
+        @Test
         @DisplayName("Provider 호출에 올바른 target reference와 input을 전달한다")
         void passesCorrectRequestToProvider() {
             claimPort.willAcquire(SNAPSHOT_ID);
@@ -370,7 +412,8 @@ class ExecuteTestRunServiceTest {
             TestExecutionId id = new TestExecutionId(new TestCaseSnapshotId(SNAPSHOT_ID));
             executionRepository.store(
                     TestExecution.succeeded(id, new ApplicationResponse("response"),
-                            new EvaluationResult(Action.ALLOW), FIXED_NOW, FIXED_NOW)
+                            new EvaluationResult(Action.ALLOW),
+                            TestExecutionObservation.attemptedWithoutHttpResponse(1), FIXED_NOW, FIXED_NOW)
             );
 
             ExecuteTestRunService.ExecutionOutcome outcome =
@@ -396,6 +439,7 @@ class ExecuteTestRunServiceTest {
                                     TestExecutionErrorCode.TARGET_NOT_FOUND,
                                     "Guardrail target was not found."
                             ),
+                            TestExecutionObservation.attemptedWithoutHttpResponse(1),
                             FIXED_NOW.minusSeconds(10),
                             FIXED_NOW
                     )

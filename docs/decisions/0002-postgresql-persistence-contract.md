@@ -37,8 +37,9 @@ GuardBench는 TestSuite, TestCase, TestRun, Snapshot, AI Application 실행 결�
 - `V3__add_test_case_bulk_idempotency.sql`: TestCase 일괄 등록 멱등성
 - `V4__constrain_test_execution_error_codes.sql`: TestExecution 오류 code 제약
 - `V5__replace_quality_gate_with_selectable_metrics.sql`: 지표별 반영 여부를 가진 Quality Gate 정책과 결과 (ADR 0018). 기존 행을 backfill하지 않는다.
+- `V6__add_test_execution_target_observations.sql`: TestExecution별 Target 관측 값과 실행 시도 횟수 (ADR 0019). 기존 행을 backfill하지 않는다.
 
-Fresh database는 V1부터 V5까지 순서대로 적용한다. 이미 일부 version까지 적용된 공유 database는 적용되지 않은 다음 migration을 in-place로 적용하며, 적용된 migration 파일은 수정하지 않는다.
+Fresh database는 V1부터 V6까지 순서대로 적용한다. 이미 일부 version까지 적용된 공유 database는 적용되지 않은 다음 migration을 in-place로 적용하며, 적용된 migration 파일은 수정하지 않는다.
 
 이 V1은 현재 모델을 직접 생성하며 다음 과거 스키마를 만들지 않는다.
 

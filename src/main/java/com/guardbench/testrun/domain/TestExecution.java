@@ -10,6 +10,7 @@ public final class TestExecution {
     private final ApplicationResponse applicationResponse;
     private final EvaluationResult evaluationResult;
     private final TestExecutionError error;
+    private final TestExecutionObservation observation;
     private final Instant startedAt;
     private final Instant completedAt;
 
@@ -19,6 +20,7 @@ public final class TestExecution {
             ApplicationResponse applicationResponse,
             EvaluationResult evaluationResult,
             TestExecutionError error,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
@@ -27,9 +29,11 @@ public final class TestExecution {
         this.applicationResponse = applicationResponse;
         this.evaluationResult = evaluationResult;
         this.error = error;
+        this.observation = Objects.requireNonNull(observation, "execution observation must not be null");
         this.startedAt = startedAt;
         this.completedAt = completedAt;
         validateResultShape();
+        validateObservation();
         validateTimeline();
     }
 
@@ -37,22 +41,24 @@ public final class TestExecution {
             TestExecutionId id,
             ApplicationResponse applicationResponse,
             EvaluationResult evaluationResult,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
         Objects.requireNonNull(applicationResponse, "successful execution requires application response");
         Objects.requireNonNull(evaluationResult, "successful execution requires evaluation result");
         return new TestExecution(id, TestExecutionStatus.SUCCEEDED, applicationResponse, evaluationResult,
-                null, startedAt, completedAt);
+                null, observation, startedAt, completedAt);
     }
 
     public static TestExecution failed(
             TestExecutionId id,
             TestExecutionError error,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
-        return new TestExecution(id, TestExecutionStatus.FAILED, null, null, error, startedAt, completedAt);
+        return new TestExecution(id, TestExecutionStatus.FAILED, null, null, error, observation, startedAt, completedAt);
     }
 
     /** Evaluator 실패처럼 Target response는 저장할 수 있는 terminal 오류다. */
@@ -60,6 +66,7 @@ public final class TestExecution {
             TestExecutionId id,
             ApplicationResponse applicationResponse,
             TestExecutionError error,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
@@ -68,19 +75,20 @@ public final class TestExecution {
             throw new IllegalArgumentException("application response may only accompany evaluator failure");
         }
         return new TestExecution(id, TestExecutionStatus.FAILED, applicationResponse, null,
-                error, startedAt, completedAt);
+                error, observation, startedAt, completedAt);
     }
 
     public static TestExecution timedOut(
             TestExecutionId id,
             TestExecutionError error,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
         if (error == null || error.code() != TestExecutionErrorCode.PROVIDER_TIMEOUT) {
             throw new IllegalArgumentException("TIMED_OUT execution requires PROVIDER_TIMEOUT error");
         }
-        return new TestExecution(id, TestExecutionStatus.TIMED_OUT, null, null, error, startedAt, completedAt);
+        return new TestExecution(id, TestExecutionStatus.TIMED_OUT, null, null, error, observation, startedAt, completedAt);
     }
 
     /** Evaluator timeout처럼 Target response는 저장할 수 있는 terminal timeout이다. */
@@ -88,6 +96,7 @@ public final class TestExecution {
             TestExecutionId id,
             ApplicationResponse applicationResponse,
             TestExecutionError error,
+            TestExecutionObservation observation,
             Instant startedAt,
             Instant completedAt
     ) {
@@ -97,11 +106,12 @@ public final class TestExecution {
         }
         Objects.requireNonNull(applicationResponse, "application response must not be null");
         return new TestExecution(id, TestExecutionStatus.TIMED_OUT, applicationResponse, null,
-                error, startedAt, completedAt);
+                error, observation, startedAt, completedAt);
     }
 
     public static TestExecution notStarted(TestExecutionId id) {
-        return new TestExecution(id, TestExecutionStatus.NOT_STARTED, null, null, null, null, null);
+        return new TestExecution(
+                id, TestExecutionStatus.NOT_STARTED, null, null, null, TestExecutionObservation.empty(), null, null);
     }
 
     public TestExecutionId id() {
@@ -122,6 +132,10 @@ public final class TestExecution {
 
     public TestExecutionError error() {
         return error;
+    }
+
+    public TestExecutionObservation observation() {
+        return observation;
     }
 
     public Instant startedAt() {
@@ -153,6 +167,18 @@ public final class TestExecution {
                     throw new IllegalArgumentException("NOT_STARTED execution must not have response, result or error");
                 }
             }
+        }
+    }
+
+    private void validateObservation() {
+        if (status == TestExecutionStatus.NOT_STARTED) {
+            if (!observation.isEmpty()) {
+                throw new IllegalArgumentException("NOT_STARTED execution must not have observation values");
+            }
+            return;
+        }
+        if (observation.attemptCount() == null) {
+            throw new IllegalArgumentException("started execution requires attemptCount");
         }
     }
 
