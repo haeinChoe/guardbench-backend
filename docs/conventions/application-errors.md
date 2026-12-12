@@ -232,9 +232,9 @@ TestRun 재전송은 Validation 후 Idempotency 기록을 먼저 확인한다.
 | `EVALUATOR_CONFIGURATION_INVALID` | `FAILED` | Evaluator 설정이 유효하지 않음 |
 | `PROVIDER_UNAVAILABLE` | `FAILED` | Application Target 또는 Evaluator Provider 호출이 일시적으로 불가능함 (최대 재시도 소진 후) |
 | `PROVIDER_RESPONSE_INVALID` | `FAILED` | Application Target 또는 Evaluator 응답을 안전하게 정규화할 수 없음 |
-| `PROVIDER_TIMEOUT` | `TIMED_OUT` | Application Target 또는 Evaluator 호출이 전체 timeout(15초, ADR 0005) 안에 끝나지 않음 |
+| `PROVIDER_TIMEOUT` | `TIMED_OUT` | Application Target(연결부터 본문 완료까지 전체 측정 한도 15초) 또는 Evaluator 호출이 한도 안에 끝나지 않음 |
 
-이 code는 `com.guardbench.testrun.domain.TestExecutionErrorCode`에 정의되어 있으며, Application Target과 Evaluator는 각각 소비자 소유 Port의 `TargetFailureCode`와 `EvaluatorFailureCode`를 사용한다. `PROVIDER_UNAVAILABLE`과 `PROVIDER_TIMEOUT`만 재시도 가능하다(ADR 0005의 대체되지 않은 retry 계약 참고). Evaluator 실패로 terminal 결과를 저장할 때는 Application response를 보존하지만 EvaluationResult와 Assertion은 생성하지 않는다.
+이 code는 `com.guardbench.testrun.domain.TestExecutionErrorCode`에 정의되어 있으며, Application Target과 Evaluator는 각각 소비자 소유 Port의 `TargetFailureCode`와 `EvaluatorFailureCode`를 사용한다. `APPLICATION_TARGET` 단계의 `PROVIDER_TIMEOUT` 공개 `message`는 `"측정 한도(15초) 안에 응답이 끝나지 않음"`이다([ADR 0019](../decisions/0019-target-observation-statistics.md)). `PROVIDER_UNAVAILABLE`과 `PROVIDER_TIMEOUT`만 재시도 가능하다(ADR 0005의 대체되지 않은 retry 계약 참고). Evaluator 실패로 terminal 결과를 저장할 때는 Application response를 보존하지만 EvaluationResult와 Assertion은 생성하지 않는다.
 
 - 각 code는 고정된 안전한 message를 사용하며 Provider 원문, SDK 예외 메시지, stack trace, ARN, 자격 증명, 내부 endpoint를 노출하지 않는다.
 - HTTP Target 예외 → `TargetFailureCode` 매핑과 SageMaker classifier 예외 → `EvaluatorFailureCode` 매핑은 각각 해당 Adapter가 소유하고, Port 오류 → `TestExecutionErrorCode`·terminal 저장은 Worker Application Service가 소유한다.
