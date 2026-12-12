@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import com.guardbench.testrun.domain.QualityGatePolicy;
 import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicy;
+import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicyInput;
 
 class TestRunCreateFingerprintTest {
 
@@ -20,6 +21,24 @@ class TestRunCreateFingerprintTest {
                 fingerprint(QualityGatePolicy.defaultPolicy()),
                 fingerprint(new QualityGatePolicy(
                         MetricPolicy.gatedAt(0.95), MetricPolicy.gatedAt(0.95), MetricPolicy.notGated())));
+    }
+
+    @Test
+    @DisplayName("생략한 정책을 기본값으로 채운 결과와 같은 값을 명시한 정책은 같은 fingerprint를 만든다")
+    void partialPolicyResolvedWithDefaultsMatchesExplicitPolicyFingerprint() {
+        QualityGatePolicy resolvedDefault = QualityGatePolicy.resolve(
+                new MetricPolicyInput(null, null), null, null);
+        QualityGatePolicy resolvedPartial = QualityGatePolicy.resolve(
+                null,
+                new MetricPolicyInput(null, 0.9),
+                new MetricPolicyInput(true, null));
+        QualityGatePolicy explicitPartial = new QualityGatePolicy(
+                MetricPolicy.gatedAt(0.95),
+                MetricPolicy.gatedAt(0.9),
+                MetricPolicy.gatedAt(0.95));
+
+        assertEquals(fingerprint(QualityGatePolicy.defaultPolicy()), fingerprint(resolvedDefault));
+        assertEquals(fingerprint(explicitPartial), fingerprint(resolvedPartial));
     }
 
     @Test
