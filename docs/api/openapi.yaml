@@ -1405,7 +1405,7 @@ components:
         TestSuite의 현재 TestCase 전체를 실행 대상으로 사용하며 TestCase ID 목록은 받지 않는다.
         TestCase가 없으면 409 TEST_SUITE_EMPTY로 응답한다.
         classifier 설정은 서버 deployment configuration으로 관리하며 요청에서 받지 않는다.
-        qualityGatePolicy를 생략하면 assertionPassRate와 executionSuccessRate를 0.95로 반영하고 responseReceiptRate는 반영하지 않는다.
+        qualityGatePolicy나 내부 지표를 생략하면 생략한 값만 지표별 기본값(assertionPassRate·executionSuccessRate는 반영·0.95, responseReceiptRate는 비반영·반영 시 0.95)으로 채운다.
       required: [testSuiteId, target]
       additionalProperties: false
       properties:
@@ -1415,31 +1415,37 @@ components:
           $ref: '#/components/schemas/QualityGatePolicyReq'
     QualityGatePolicyReq:
       type: object
-      required: [assertionPassRate, executionSuccessRate, responseReceiptRate]
+      nullable: true
       additionalProperties: false
       description: |
         TestRun 생성 시 고정되어 해당 Run의 최종 판정에 사용되는 Quality Gate 정책이다.
-        세 지표를 모두 적어야 하며 최소 1개 지표의 gating이 true여야 한다. 위반하면 400 VALIDATION_ERROR다.
+        각 지표와 gating·threshold는 모두 생략할 수 있으며 생략한 값만 지표별 기본값으로 채운다.
+        기본값은 assertionPassRate(gating=true, threshold=0.95), executionSuccessRate(gating=true, threshold=0.95), responseReceiptRate(gating=false, 반영 시 기본 threshold=0.95)다.
+        기본값을 채운 결과 최소 1개 지표의 gating이 true여야 하며, 반영하지 않는 지표에는 threshold를 둘 수 없다. 위반하면 400 VALIDATION_ERROR다.
       properties:
         assertionPassRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
         executionSuccessRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
         responseReceiptRate: { $ref: '#/components/schemas/QualityGateMetricPolicyReq' }
     QualityGateMetricPolicyReq:
       type: object
-      required: [gating]
+      nullable: true
       additionalProperties: false
-      description: gating이 true이면 threshold가 필수이고, false이면 threshold를 생략하거나 null로 둔다.
+      description: |
+        단일 지표의 Quality Gate 정책 입력이다. gating과 threshold를 모두 생략할 수 있으며 생략한 값만 해당 지표의 기본값으로 채운다.
+        최종 gating이 true일 때 threshold를 생략하거나 null로 두면 기본 기준값 0.95를 사용한다.
+        최종 gating이 false이면 threshold를 보낼 수 없다.
       properties:
         gating:
           type: boolean
-          description: 이 지표를 판정에 반영할지 여부
+          nullable: true
+          description: 이 지표를 판정에 반영할지 여부. 생략하면 지표별 기본 반영 여부를 사용한다.
         threshold:
           type: number
           format: double
           minimum: 0
           maximum: 1
           nullable: true
-          description: 반영 지표의 최소 통과 기준
+          description: 반영 지표의 최소 통과 기준. 반영 지표에서 생략하면 기본 기준값 0.95를 사용한다.
     TestRunStatus:
       type: string
       description: |

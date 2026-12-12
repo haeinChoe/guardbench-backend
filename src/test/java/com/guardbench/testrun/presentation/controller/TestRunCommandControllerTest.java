@@ -123,16 +123,49 @@ class TestRunCommandControllerTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "빈 정책|{}|true|0.95|true|0.95|false|",
+            "null 정책|null|true|0.95|true|0.95|false|",
+            "빈 지표 객체|{\"assertionPassRate\":{},\"executionSuccessRate\":{},\"responseReceiptRate\":{}}|true|0.95|true|0.95|false|",
+            "실행 성공률 threshold만 수정하고 응답 수신률 gating만 켜기|{\"executionSuccessRate\":{\"threshold\":0.9},\"responseReceiptRate\":{\"gating\":true}}|true|0.95|true|0.9|true|0.95",
+            "기대 일치율 gating만 true로 지정하고 threshold 생략|{\"assertionPassRate\":{\"gating\":true},\"executionSuccessRate\":{\"gating\":false}}|true|0.95|false||false|",
+            "기대 일치율 threshold만 지정|{\"assertionPassRate\":{\"threshold\":0.85}}|true|0.85|true|0.95|false|"
+    })
+    @DisplayName("부분 입력된 Quality Gate 정책은 생략한 값만 지표별 기본값으로 채워 Command에 전달한다")
+    void resolvesPartialQualityGatePolicyWithMetricDefaults(
+            String description,
+            String policy,
+            boolean assertionGating,
+            Double assertionThreshold,
+            boolean executionGating,
+            Double executionThreshold,
+            boolean receiptGating,
+            Double receiptThreshold) throws Exception {
+        when(createTestRunService.create(any())).thenReturn(result(901L, 253));
+        ArgumentCaptor<TestRunCreateCommand> captor = ArgumentCaptor.forClass(TestRunCreateCommand.class);
+
+        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(bodyWithPolicy(policy)))
+                .andExpect(status().isAccepted());
+
+        verify(createTestRunService).create(captor.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                new QualityGatePolicy(
+                        new QualityGatePolicy.MetricPolicy(assertionGating, assertionThreshold),
+                        new QualityGatePolicy.MetricPolicy(executionGating, executionThreshold),
+                        new QualityGatePolicy.MetricPolicy(receiptGating, receiptThreshold)),
+                captor.getValue().qualityGatePolicy());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "반영인데 threshold 없음|{\"assertionPassRate\":{\"gating\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "기본값을 채운 결과 반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false}}",
             "비반영인데 threshold 있음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false,\"threshold\":0.9},\"responseReceiptRate\":{\"gating\":false}}",
+            "응답 수신률은 기본이 비반영이므로 gating 없이 threshold만 보내면 거부|{\"responseReceiptRate\":{\"threshold\":0.9}}",
             "threshold가 0보다 작음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":-0.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
             "threshold가 1보다 큼|{\"assertionPassRate\":{\"gating\":true,\"threshold\":1.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "gating 없음|{\"assertionPassRate\":{\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "지표 하나 누락|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false}}",
-            "빈 정책|{}",
-            "정책의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false},\"gatingMetricPresent\":true}",
-            "지표의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9,\"thresholdConsistent\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
+            "비반영 지표에 범위 밖 threshold|{\"responseReceiptRate\":{\"gating\":false,\"threshold\":-0.01}}",
+            "정책의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false},\"unknownPolicyField\":true}",
+            "지표의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9,\"unknownMetricField\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
             "제거된 요청 구조|{\"assertionPassRateThreshold\":0.9,\"executionSuccessRateThreshold\":0.98}"
     })
     @DisplayName("Quality Gate 정책 규칙을 어기면 400 VALIDATION_ERROR를 반환하고 접수하지 않는다")
