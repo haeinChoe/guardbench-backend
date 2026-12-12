@@ -4,12 +4,13 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend_ci="$repo_root/.github/workflows/backend-ci.yml"
+static_analysis="$repo_root/.github/workflows/static-analysis.yml"
 
 require() {
   local file="$1"
   local pattern="$2"
   local description="$3"
-  if ! grep -Eq "$pattern" "$file"; then
+  if ! tr -d '\r' < "$file" | grep -Eq -e "$pattern"; then
     echo "missing branch policy: $description" >&2
     exit 1
   fi
@@ -19,7 +20,7 @@ reject() {
   local file="$1"
   local pattern="$2"
   local description="$3"
-  if grep -Eq "$pattern" "$file"; then
+  if tr -d '\r' < "$file" | grep -Eq -e "$pattern"; then
     echo "forbidden branch policy: $description" >&2
     exit 1
   fi
@@ -36,6 +37,18 @@ reject "$backend_ci" 'inputs\.' 'manual deployment input references'
 require "$backend_ci" 'needs\.test_fast\.result' 'verify aggregates testFast'
 require "$backend_ci" 'needs\.integration_test\.result' 'verify aggregates integrationTest'
 require "$backend_ci" 'needs\.package\.result' 'verify aggregates bootJar'
+require "$backend_ci" 'uses:[[:space:]]*gradle/actions/setup-gradle@v6' 'backend-ci uses setup-gradle v6'
+require "$backend_ci" "cache-read-only:[[:space:]]*\\$\\{\\{[[:space:]]*github\\.ref != 'refs/heads/dev' && github\\.ref != 'refs/heads/main'[[:space:]]*\\}\\}" 'backend-ci allows Gradle cache writes on dev and main'
+require "$backend_ci" 'add-job-summary:[[:space:]]*always' 'backend-ci keeps Gradle job summary enabled'
+require "$backend_ci" '--volume[[:space:]]+\$\{\{[[:space:]]*env\.GRADLE_USER_HOME[[:space:]]*\}\}:/data/cache/gradle' 'backend-ci Qodana mounts runner GRADLE_USER_HOME'
+reject "$backend_ci" '^[[:space:]]*cache:[[:space:]]*gradle$' 'setup-java gradle cache is replaced by setup-gradle'
+reject "$backend_ci" 'steps\.java\.outputs\.cache-hit' 'removed setup-java cache-hit output reference'
+
+require "$static_analysis" 'uses:[[:space:]]*gradle/actions/setup-gradle@v6' 'static-analysis uses setup-gradle v6'
+require "$static_analysis" 'add-job-summary:[[:space:]]*always' 'static-analysis keeps Gradle job summary enabled'
+require "$static_analysis" '--volume[[:space:]]+\$\{\{[[:space:]]*env\.GRADLE_USER_HOME[[:space:]]*\}\}:/data/cache/gradle' 'static-analysis Qodana mounts runner GRADLE_USER_HOME'
+reject "$static_analysis" '^[[:space:]]*cache:[[:space:]]*gradle$' 'static-analysis setup-java gradle cache is replaced by setup-gradle'
+
 reject "$backend_ci" '^  deploy:' 'deployment job'
 reject "$backend_ci" '(^|[[:space:]])aws([[:space:]]|$)|aws-actions|AWS_|OIDC|id-token: write|ECR|ECS|environment:' 'AWS access or deployment environment'
 
