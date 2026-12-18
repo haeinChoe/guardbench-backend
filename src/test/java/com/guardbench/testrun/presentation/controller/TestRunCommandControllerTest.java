@@ -1,5 +1,6 @@
 package com.guardbench.testrun.presentation.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -157,22 +158,87 @@ class TestRunCommandControllerTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-            "반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "기본값을 채운 결과 반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false}}",
-            "비반영인데 threshold 있음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false,\"threshold\":0.9},\"responseReceiptRate\":{\"gating\":false}}",
-            "응답 수신률은 기본이 비반영이므로 gating 없이 threshold만 보내면 거부|{\"responseReceiptRate\":{\"threshold\":0.9}}",
-            "threshold가 0보다 작음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":-0.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "threshold가 1보다 큼|{\"assertionPassRate\":{\"gating\":true,\"threshold\":1.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "비반영 지표에 범위 밖 threshold|{\"responseReceiptRate\":{\"gating\":false,\"threshold\":-0.01}}",
-            "정책의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false},\"unknownPolicyField\":true}",
-            "지표의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9,\"unknownMetricField\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}",
-            "제거된 요청 구조|{\"assertionPassRateThreshold\":0.9,\"executionSuccessRateThreshold\":0.98}"
+            "반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}|qualityGatePolicy|최소 1개 지표를 판정에 반영해야 합니다.",
+            "기본값을 채운 결과 반영 지표 0개|{\"assertionPassRate\":{\"gating\":false},\"executionSuccessRate\":{\"gating\":false}}|qualityGatePolicy|최소 1개 지표를 판정에 반영해야 합니다.",
+            "비반영인데 threshold 있음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false,\"threshold\":0.9},\"responseReceiptRate\":{\"gating\":false}}|qualityGatePolicy.executionSuccessRate.threshold|판정에 반영하지 않는 지표에는 기준값을 넣을 수 없습니다.",
+            "응답 수신률은 기본이 비반영이므로 gating 없이 threshold만 보내면 거부|{\"responseReceiptRate\":{\"threshold\":0.9}}|qualityGatePolicy.responseReceiptRate.threshold|판정에 반영하지 않는 지표에는 기준값을 넣을 수 없습니다.",
+            "threshold가 0보다 작음|{\"assertionPassRate\":{\"gating\":true,\"threshold\":-0.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}|qualityGatePolicy.assertionPassRate.threshold|기준값은 0 이상 1 이하여야 합니다.",
+            "threshold가 1보다 큼|{\"assertionPassRate\":{\"gating\":true,\"threshold\":1.01},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}|qualityGatePolicy.assertionPassRate.threshold|기준값은 0 이상 1 이하여야 합니다.",
+            "비반영 지표에 범위 밖 threshold|{\"responseReceiptRate\":{\"gating\":false,\"threshold\":-0.01}}|qualityGatePolicy.responseReceiptRate.threshold|판정에 반영하지 않는 지표에는 기준값을 넣을 수 없습니다."
     })
-    @DisplayName("Quality Gate 정책 규칙을 어기면 400 VALIDATION_ERROR를 반환하고 접수하지 않는다")
-    void invalidQualityGatePolicyReturnsValidationError(String description, String policy) throws Exception {
+    @DisplayName("Quality Gate 정책 규칙을 어기면 위반 필드와 이유를 담은 400 VALIDATION_ERROR를 반환한다")
+    void invalidQualityGatePolicyReturnsFieldAndReason(
+            String description, String policy, String expectedField, String expectedMessage) throws Exception {
         mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(bodyWithPolicy(policy)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.errors.length()").value(1))
+                .andExpect(jsonPath("$.data.errors[0].field").value(expectedField))
+                .andExpect(jsonPath("$.data.errors[0].message").value(expectedMessage));
+
+        verifyNoInteractions(createTestRunService);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "정책의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false},\"unknownPolicyField\":true}|qualityGatePolicy.unknownPolicyField",
+            "지표의 알 수 없는 필드|{\"assertionPassRate\":{\"gating\":true,\"threshold\":0.9,\"unknownMetricField\":true},\"executionSuccessRate\":{\"gating\":false},\"responseReceiptRate\":{\"gating\":false}}|qualityGatePolicy.assertionPassRate.unknownMetricField",
+            "제거된 요청 구조|{\"assertionPassRateThreshold\":0.9,\"executionSuccessRateThreshold\":0.98}|qualityGatePolicy.assertionPassRateThreshold"
+    })
+    @DisplayName("Quality Gate 정책에 알 수 없는 필드가 포함되면 해당 필드 경로로 400 VALIDATION_ERROR를 반환한다")
+    void unknownQualityGatePolicyFieldReturnsValidationError(
+            String description, String policy, String expectedField) throws Exception {
+        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(bodyWithPolicy(policy)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.errors[0].field").value(expectedField));
+
+        verifyNoInteractions(createTestRunService);
+    }
+
+    @Test
+    @DisplayName("여러 지표가 Quality Gate 정책 규칙을 어기면 모든 위반을 함께 반환한다")
+    void multipleQualityGatePolicyViolationsAreReturnedTogether() throws Exception {
+        String body = bodyWithPolicy("""
+                {
+                  "assertionPassRate": { "gating": true, "threshold": -0.1 },
+                  "executionSuccessRate": { "threshold": 1.2 },
+                  "responseReceiptRate": { "threshold": 0.8 }
+                }
+                """);
+
+        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.errors.length()").value(3))
+                .andExpect(jsonPath("$.data.errors[?(@.field == 'qualityGatePolicy.assertionPassRate.threshold')].message")
+                        .value(contains("기준값은 0 이상 1 이하여야 합니다.")))
+                .andExpect(jsonPath("$.data.errors[?(@.field == 'qualityGatePolicy.executionSuccessRate.threshold')].message")
+                        .value(contains("기준값은 0 이상 1 이하여야 합니다.")))
+                .andExpect(jsonPath("$.data.errors[?(@.field == 'qualityGatePolicy.responseReceiptRate.threshold')].message")
+                        .value(contains("판정에 반영하지 않는 지표에는 기준값을 넣을 수 없습니다.")));
+
+        verifyNoInteractions(createTestRunService);
+    }
+
+    @Test
+    @DisplayName("비반영 지표 기준값 오류와 반영 지표 0개 오류를 함께 어기면 두 오류를 모두 반환한다")
+    void nonGatingThresholdAndZeroGatingViolationsAreReturnedTogether() throws Exception {
+        String body = bodyWithPolicy("""
+                {
+                  "assertionPassRate": { "gating": false, "threshold": 0.9 },
+                  "executionSuccessRate": { "gating": false }
+                }
+                """);
+
+        mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.errors.length()").value(2))
+                .andExpect(jsonPath("$.data.errors[?(@.field == 'qualityGatePolicy.assertionPassRate.threshold')].message")
+                        .value(contains("판정에 반영하지 않는 지표에는 기준값을 넣을 수 없습니다.")))
+                .andExpect(jsonPath("$.data.errors[?(@.field == 'qualityGatePolicy')].message")
+                        .value(contains("최소 1개 지표를 판정에 반영해야 합니다.")));
 
         verifyNoInteractions(createTestRunService);
     }

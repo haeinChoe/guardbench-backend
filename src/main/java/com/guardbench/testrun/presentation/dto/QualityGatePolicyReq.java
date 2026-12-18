@@ -1,5 +1,7 @@
 package com.guardbench.testrun.presentation.dto;
 
+import java.util.List;
+
 import com.guardbench.testrun.domain.QualityGatePolicy;
 import com.guardbench.testrun.presentation.validation.ValidQualityGatePolicy;
 
@@ -9,6 +11,13 @@ public record QualityGatePolicyReq(
         QualityGateMetricPolicyReq assertionPassRate,
         QualityGateMetricPolicyReq executionSuccessRate,
         QualityGateMetricPolicyReq responseReceiptRate) {
+
+    public List<QualityGatePolicy.PolicyViolation> validate() {
+        return QualityGatePolicy.validate(
+                toInput(assertionPassRate),
+                toInput(executionSuccessRate),
+                toInput(responseReceiptRate));
+    }
 
     public QualityGatePolicy toDomain() {
         return QualityGatePolicy.resolve(
