@@ -2,14 +2,22 @@ package com.guardbench.testrun.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.guardbench.testrun.domain.QualityGatePolicy.Metric;
 import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicy;
 import com.guardbench.testrun.domain.QualityGatePolicy.MetricPolicyInput;
+import com.guardbench.testrun.domain.QualityGatePolicy.MetricViolation;
+import com.guardbench.testrun.domain.QualityGatePolicy.MetricViolationReason;
+import com.guardbench.testrun.domain.QualityGatePolicy.NoGatingMetricViolation;
+import com.guardbench.testrun.domain.QualityGatePolicy.PolicyViolation;
 
 class QualityGatePolicyTest {
 
@@ -127,5 +135,47 @@ class QualityGatePolicyTest {
     @DisplayName("경계값 0과 1은 기준값으로 허용한다")
     void acceptsBoundaryThreshold(double threshold) {
         assertEquals(threshold, MetricPolicy.gatedAt(threshold).threshold());
+    }
+
+    @Test
+    @DisplayName("유효한 부분 정책 입력은 위반 목록이 비어 있다")
+    void validateReturnsEmptyListForValidPolicyInputs() {
+        List<PolicyViolation> violations = QualityGatePolicy.validate(
+                null,
+                new MetricPolicyInput(null, 0.9),
+                new MetricPolicyInput(true, null));
+
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    @DisplayName("여러 지표가 규칙을 어기면 모든 위반을 함께 반환한다")
+    void validateCollectsAllMetricAndPolicyViolations() {
+        List<PolicyViolation> twoRangeViolations = QualityGatePolicy.validate(
+                new MetricPolicyInput(true, -0.01),
+                new MetricPolicyInput(null, 1.01),
+                null);
+
+        assertEquals(
+                List.of(
+                        new MetricViolation(Metric.ASSERTION_PASS_RATE, MetricViolationReason.THRESHOLD_OUT_OF_RANGE),
+                        new MetricViolation(Metric.EXECUTION_SUCCESS_RATE, MetricViolationReason.THRESHOLD_OUT_OF_RANGE)),
+                twoRangeViolations);
+
+        List<PolicyViolation> nonGatingAndEmptyViolations = QualityGatePolicy.validate(
+                new MetricPolicyInput(false, 0.9),
+                new MetricPolicyInput(false, null),
+                new MetricPolicyInput(null, 0.8));
+
+        assertEquals(
+                List.of(
+                        new MetricViolation(
+                                Metric.ASSERTION_PASS_RATE,
+                                MetricViolationReason.THRESHOLD_FOR_NON_GATING_METRIC),
+                        new MetricViolation(
+                                Metric.RESPONSE_RECEIPT_RATE,
+                                MetricViolationReason.THRESHOLD_FOR_NON_GATING_METRIC),
+                        NoGatingMetricViolation.INSTANCE),
+                nonGatingAndEmptyViolations);
     }
 }
