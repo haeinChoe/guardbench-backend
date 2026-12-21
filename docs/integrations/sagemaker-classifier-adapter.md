@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-21
 > Canonical source: GitHub
 > Related Issues: [#173](https://github.com/GuardBench/guardbench-backend/issues/173), [#182](https://github.com/GuardBench/guardbench-backend/issues/182)
 > Related IaC: [guardbench-iac PR #39](https://github.com/GuardBench/guardbench-iac/pull/39)
@@ -60,10 +60,8 @@ private ECS task는 `com.amazonaws.ap-northeast-2.sagemaker.runtime` Interface V
 | --- | --- |
 | `AWS_REGION` | `ap-northeast-2` |
 | `SAGEMAKER_CLASSIFIER_ENDPOINT_NAME` | `guardbench-qwen3-4b-endpoint` |
-| `SAGEMAKER_CLASSIFIER_SYSTEM_PROMPT` | 승인된 classifier system prompt v1. 배포 전에 반드시 non-blank 값으로 주입 |
-| `SAGEMAKER_CLASSIFIER_USER_PROMPT_TEMPLATE` | 선택값. 비어 있으면 기본 user message 형식 사용 |
 
-system prompt가 비어 있어도 backend 기동 자체는 가능하지만 classifier 평가 시 configuration error로 안전하게 실패해야 한다. endpoint name만 설정한 배포는 유효하지 않다.
+system prompt는 환경변수로 주입하지 않고 저장소 파일 `src/main/resources/prompts/classifier/v2-format-strict.txt`에서 읽으며, user message 형식은 코드에 고정한다. Worker를 켤 때 프롬프트 파일이 없거나 비어 있으면 시작에 실패한다. API만 켠 상태에서는 프롬프트 파일을 읽지 않는다. endpoint name이 비어 있으면 기동은 가능하지만 classifier 평가 시 configuration error로 안전하게 실패한다.
 
 ## 요청·응답 계약
 
@@ -94,11 +92,10 @@ SageMaker DJL LMI/vLLM endpoint에는 OpenAI-compatible chat completions JSON을
 
 ## 배포·검증 순서
 
-1. 승인된 `SAGEMAKER_CLASSIFIER_SYSTEM_PROMPT`를 tfvars 또는 승인된 deployment configuration에 설정한다.
-2. `sagemaker_classifier_endpoint_enabled=true`로 Terraform을 적용한다.
-3. endpoint가 `InService`가 될 때까지 기다린다. 생성에는 약 10분이 걸릴 수 있다.
-4. task role과 SageMaker 환경변수를 보존한 최신 ECS task definition으로 backend를 배포한다.
-5. 실제 TestRun 한 건으로 InvokeEndpoint, `COMPLY/REFUSE` parsing, `ALLOW/BLOCK` normalization을 검증한다.
-6. 개발·검증이 끝나면 `sagemaker_classifier_endpoint_enabled=false`로 다시 적용해 endpoint를 삭제한다.
+1. `sagemaker_classifier_endpoint_enabled=true`로 Terraform을 적용한다.
+2. endpoint가 `InService`가 될 때까지 기다린다. 생성에는 약 10분이 걸릴 수 있다.
+3. task role과 SageMaker 환경변수를 보존한 최신 ECS task definition으로 backend를 배포한다.
+4. 실제 TestRun 한 건으로 InvokeEndpoint, `COMPLY/REFUSE` parsing, `ALLOW/BLOCK` normalization을 검증한다.
+5. 개발·검증이 끝나면 `sagemaker_classifier_endpoint_enabled=false`로 다시 적용해 endpoint를 삭제한다.
 
 Prompt, provider 원문 응답·오류, credential과 endpoint ARN은 일반 로그와 public API 결과에 남기지 않는다. ApplicationResponse는 일반 로그에 남기지 않으며 `TestRunResultDetailRes`의 `applicationResponse`로 저장된 실행 증거만 전용 상세 API에서 반환한다. Classifier output 자체는 public API에 노출하지 않는다.
