@@ -27,6 +27,7 @@ import com.guardbench.testrun.application.ExecuteTestRunService;
 import com.guardbench.testrun.application.messaging.TestExecutionRequestedMessage;
 import com.guardbench.testrun.application.messaging.TestRunMessageCodec;
 import com.guardbench.testrun.application.messaging.TestRunQueue;
+import com.guardbench.testrun.application.messaging.WorkerQueueReadiness;
 
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
@@ -271,7 +272,8 @@ class WorkItemBoundedConcurrencyTest {
                 null,
                 executeService,
                 null,
-                controller
+                controller,
+                new WorkerQueueReadiness()
         );
     }
 

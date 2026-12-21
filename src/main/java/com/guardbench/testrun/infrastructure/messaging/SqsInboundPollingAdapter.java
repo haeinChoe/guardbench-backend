@@ -16,6 +16,7 @@ import com.guardbench.testrun.application.messaging.TestRunMessage;
 import com.guardbench.testrun.application.messaging.TestRunMessageCodec;
 import com.guardbench.testrun.application.messaging.TestRunQueue;
 import com.guardbench.testrun.application.messaging.TestRunRequestedMessage;
+import com.guardbench.testrun.application.messaging.WorkerQueueReadiness;
 import com.guardbench.testrun.application.port.in.HandleTestExecutionCompletedPort;
 
 import software.amazon.awssdk.services.sqs.SqsClient;
@@ -43,6 +44,7 @@ public class SqsInboundPollingAdapter {
     private final TestRunQueue queueType;
     private final SqsProperties.Polling pollingConfig;
     private final WorkItemConcurrencyController workItemConcurrencyController;
+    private final WorkerQueueReadiness readiness;
 
     // Worker 서비스들 — queue별로 하나만 사용됨
     private final ResolveTestRunService resolveService;
@@ -58,7 +60,8 @@ public class SqsInboundPollingAdapter {
             ResolveTestRunService resolveService,
             ExecuteTestRunService executeService,
             HandleTestExecutionCompletedPort handleCompletedPort,
-            WorkItemConcurrencyController workItemConcurrencyController
+            WorkItemConcurrencyController workItemConcurrencyController,
+            WorkerQueueReadiness readiness
     ) {
         this.sqsClient = Objects.requireNonNull(sqsClient);
         this.codec = Objects.requireNonNull(codec);
@@ -66,6 +69,7 @@ public class SqsInboundPollingAdapter {
         this.queueType = Objects.requireNonNull(queueType);
         this.pollingConfig = Objects.requireNonNull(pollingConfig);
         this.workItemConcurrencyController = workItemConcurrencyController;
+        this.readiness = Objects.requireNonNull(readiness);
         this.resolveService = resolveService;
         this.executeService = executeService;
         this.handleCompletedPort = handleCompletedPort;
@@ -82,7 +86,7 @@ public class SqsInboundPollingAdapter {
             HandleTestExecutionCompletedPort handleCompletedPort
     ) {
         this(sqsClient, codec, queueUrl, queueType, pollingConfig, resolveService, executeService,
-                handleCompletedPort, null);
+                handleCompletedPort, null, new WorkerQueueReadiness());
     }
 
     /**
@@ -95,13 +99,7 @@ public class SqsInboundPollingAdapter {
             return pollWorkItems();
         }
 
-        List<Message> messages = sqsClient.receiveMessage(ReceiveMessageRequest.builder()
-                .queueUrl(queueUrl)
-                .maxNumberOfMessages(pollingConfig.maxMessages())
-                .waitTimeSeconds(pollingConfig.waitTimeSeconds())
-                .visibilityTimeout(pollingConfig.visibilityTimeoutSeconds())
-                .messageSystemAttributeNames(MessageSystemAttributeName.SENT_TIMESTAMP)
-                .build()).messages();
+        List<Message> messages = receiveMessages(pollingConfig.maxMessages());
 
         // Capture receipt once: processing earlier messages must not inflate queue wait.
         Instant receivedAt = Instant.now();
@@ -150,13 +148,16 @@ public class SqsInboundPollingAdapter {
     }
 
     private List<Message> receiveMessages(int maxNumberOfMessages) {
-        return sqsClient.receiveMessage(ReceiveMessageRequest.builder()
+        List<Message> messages = sqsClient.receiveMessage(ReceiveMessageRequest.builder()
                 .queueUrl(queueUrl)
                 .maxNumberOfMessages(maxNumberOfMessages)
                 .waitTimeSeconds(pollingConfig.waitTimeSeconds())
                 .visibilityTimeout(pollingConfig.visibilityTimeoutSeconds())
                 .messageSystemAttributeNames(MessageSystemAttributeName.SENT_TIMESTAMP)
                 .build()).messages();
+        // 호출이 예외 없이 끝난 직후에 기록한다. 빈 응답도 읽은 것이며, 처리 결과와는 관계없다.
+        readiness.recordRead(queueType);
+        return messages;
     }
 
     private void processMessage(Message message, Instant receivedAt) {

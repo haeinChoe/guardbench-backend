@@ -14,6 +14,7 @@ import com.guardbench.testrun.application.ExecuteTestRunService;
 import com.guardbench.testrun.application.ResolveTestRunService;
 import com.guardbench.testrun.application.messaging.TestRunMessageCodec;
 import com.guardbench.testrun.application.messaging.TestRunQueue;
+import com.guardbench.testrun.application.messaging.WorkerQueueReadiness;
 import com.guardbench.testrun.application.port.in.HandleTestExecutionCompletedPort;
 
 import software.amazon.awssdk.services.sqs.SqsClient;
@@ -44,6 +45,11 @@ class SqsWorkerConfiguration {
     }
 
     @Bean
+    WorkerQueueReadiness workerQueueReadiness() {
+        return new WorkerQueueReadiness();
+    }
+
+    @Bean
     TestRunMessageCodec testRunMessageCodec(ObjectMapper objectMapper) {
         return new TestRunMessageCodec(objectMapper);
     }
@@ -56,22 +62,23 @@ class SqsWorkerConfiguration {
             ResolveTestRunService resolveService,
             ExecuteTestRunService executeService,
             HandleTestExecutionCompletedPort handleCompletedPort,
-            WorkItemConcurrencyController workItemConcurrencyController
+            WorkItemConcurrencyController workItemConcurrencyController,
+            WorkerQueueReadiness readiness
     ) {
         Map<TestRunQueue, String> queueUrls = resolveQueueUrls(sqsClient, properties);
         Map<TestRunQueue, SqsInboundPollingAdapter> adapters = new EnumMap<>(TestRunQueue.class);
 
         adapters.put(TestRunQueue.RESOLVE, new SqsInboundPollingAdapter(
                 sqsClient, codec, queueUrls.get(TestRunQueue.RESOLVE), TestRunQueue.RESOLVE,
-                properties.polling(), resolveService, null, null, null
+                properties.polling(), resolveService, null, null, null, readiness
         ));
         adapters.put(TestRunQueue.WORK_ITEMS, new SqsInboundPollingAdapter(
                 sqsClient, codec, queueUrls.get(TestRunQueue.WORK_ITEMS), TestRunQueue.WORK_ITEMS,
-                properties.polling(), null, executeService, null, workItemConcurrencyController
+                properties.polling(), null, executeService, null, workItemConcurrencyController, readiness
         ));
         adapters.put(TestRunQueue.FINALIZE, new SqsInboundPollingAdapter(
                 sqsClient, codec, queueUrls.get(TestRunQueue.FINALIZE), TestRunQueue.FINALIZE,
-                properties.polling(), null, null, handleCompletedPort, null
+                properties.polling(), null, null, handleCompletedPort, null, readiness
         ));
 
         return adapters;

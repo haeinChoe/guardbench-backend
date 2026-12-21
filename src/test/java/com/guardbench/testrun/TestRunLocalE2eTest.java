@@ -154,6 +154,19 @@ class TestRunLocalE2eTest {
     }
 
     @Test
+    @DisplayName("Worker가 세 queue를 모두 읽으면 /health/worker가 200을 돌려준다")
+    void reportsWorkerHealthyAfterReadingEveryQueue() throws Exception {
+        long deadline = System.nanoTime() + PIPELINE_TIMEOUT.toNanos();
+        int statusCode = send("GET", "/health/worker", null).statusCode();
+        while (statusCode == 503 && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+            statusCode = send("GET", "/health/worker", null).statusCode();
+        }
+
+        assertThat(statusCode).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("정상 TestRun은 실제 HTTP 왕복부터 Assertion과 PASS Quality Gate까지 완료된다")
     void completesSingleTestRunThroughEntirePipeline() throws Exception {
         startApplicationMockServer();
