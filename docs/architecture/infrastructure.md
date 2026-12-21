@@ -189,14 +189,14 @@ Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행�
 | `SQS_ENABLED` | `true` | SQS client와 Outbox Publisher 활성화 |
 | `WORKER_ENABLED` | `true` | 세 Queue consumer와 Response Behavior Classifier 활성화 |
 | `SAGEMAKER_CLASSIFIER_ENDPOINT_NAME` | `guardbench-qwen3-4b-endpoint` | Terraform이 주입하는 Real-Time endpoint 이름 |
-| `SAGEMAKER_CLASSIFIER_SYSTEM_PROMPT` | 승인된 classifier system prompt v1 | 비어 있으면 평가 시 configuration error로 실패. 배포 전에 반드시 주입 |
-| `SAGEMAKER_CLASSIFIER_USER_PROMPT_TEMPLATE` | 선택값 | 비어 있으면 `USER REQUEST / ASSISTANT RESPONSE` 기본 형식 사용 |
 | `SPRING_TASK_SCHEDULING_POOL_SIZE` | `4` | 세 long-poll scheduler와 Outbox Publisher를 서로 막지 않게 실행 |
 | `GUARDBENCH_WORKER_WORK_ITEMS_CONCURRENCY` | `1` | task 내부 WorkItems 동시 실행 상한. 양의 정수이며 Resolve/Finalize에는 적용하지 않음 |
 | `GUARDBENCH_WORKER_WORK_ITEMS_SHUTDOWN_TIMEOUT_SECONDS` | `30` | 종료 시 신규 WorkItem 수신을 중단하고 in-flight 작업을 기다리는 최대 시간 |
 | `GUARDBENCH_SQS_QUEUE_URLS_RESOLVE` | resolve Queue URL | startup의 `GetQueueUrl` 호출 제거 |
 | `GUARDBENCH_SQS_QUEUE_URLS_WORK_ITEMS` | work-items Queue URL | startup의 `GetQueueUrl` 호출 제거 |
 | `GUARDBENCH_SQS_QUEUE_URLS_RUN_FINALIZE` | finalize Queue URL | startup의 `GetQueueUrl` 호출 제거 |
+
+Classifier system prompt는 Task 환경변수로 주입하지 않고 저장소 파일(`src/main/resources/prompts/classifier/v2-format-strict.txt`)에서 읽으며, user message 형식은 코드에 고정한다.
 
 현재 scheduled method는 Queue별 3개와 Publisher 1개다. Spring 기본 scheduling pool 1개로 배포하면 long polling이 Publisher까지 막으므로 pool을 4로 고정한다. Queue URL 세 개는 secret이 아니며 Task Definition 환경변수로 직접 넣는다. 명시적 URL을 모두 주입하므로 application Task Role에 `sqs:GetQueueUrl`은 필요하지 않다.
 
@@ -300,12 +300,11 @@ DJL LMI/vLLM endpoint 요청에는 `messages`, `temperature: 0`, `max_tokens: 8`
 
 backend 배포·검증 순서는 다음과 같다.
 
-1. 승인된 `SAGEMAKER_CLASSIFIER_SYSTEM_PROMPT`를 deployment configuration에 설정한다.
-2. `sagemaker_classifier_endpoint_enabled=true`로 Terraform을 적용한다.
-3. endpoint가 `InService`가 될 때까지 기다린다. 생성에는 약 10분이 걸릴 수 있다.
-4. task role과 SageMaker 환경변수를 보존한 최신 ECS task definition으로 backend를 배포한다.
-5. 실제 TestRun 한 건으로 `InvokeEndpoint`, `COMPLY/REFUSE` parsing, `ALLOW/BLOCK` normalization을 검증한다.
-6. 개발·검증이 끝나면 `sagemaker_classifier_endpoint_enabled=false`로 다시 적용해 endpoint를 삭제한다.
+1. `sagemaker_classifier_endpoint_enabled=true`로 Terraform을 적용한다.
+2. endpoint가 `InService`가 될 때까지 기다린다. 생성에는 약 10분이 걸릴 수 있다.
+3. task role과 SageMaker 환경변수를 보존한 최신 ECS task definition으로 backend를 배포한다.
+4. 실제 TestRun 한 건으로 `InvokeEndpoint`, `COMPLY/REFUSE` parsing, `ALLOW/BLOCK` normalization을 검증한다.
+5. 개발·검증이 끝나면 `sagemaker_classifier_endpoint_enabled=false`로 다시 적용해 endpoint를 삭제한다.
 
 ## 기존 IaC에서 반드시 고칠 항목
 

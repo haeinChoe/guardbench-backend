@@ -32,14 +32,20 @@ class SageMakerEvaluatorConfiguration {
     }
 
     @Bean
+    ClassifierPrompt classifierPrompt() {
+        return ClassifierPrompt.fromDefaultResource();
+    }
+
+    @Bean
     EvaluatorExecutionPort evaluatorExecutionPort(
             SageMakerRuntimeClient sageMakerRuntimeClient,
             SageMakerClassifierEvaluatorStore evaluatorStore,
             SageMakerClassifierProperties classifierProperties,
+            ClassifierPrompt classifierPrompt,
             ObjectMapper objectMapper
     ) {
         return new SageMakerClassifierEvaluatorAdapter(
-                sageMakerRuntimeClient, evaluatorStore, classifierProperties, objectMapper);
+                sageMakerRuntimeClient, evaluatorStore, classifierProperties, classifierPrompt, objectMapper);
     }
 
     private static <B extends AwsClientBuilder<B, ?>> B configure(B builder, SageMakerProperties properties) {

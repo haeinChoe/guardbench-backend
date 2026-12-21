@@ -78,8 +78,7 @@ import tools.jackson.databind.ObjectMapper;
                 "guardbench.sqs.outbox.delay-ms=25",
                 "guardbench.sqs.outbox.initial-delay-ms=0",
                 "guardbench.http-endpoint.allow-private-addresses=true",
-                "guardbench.sagemaker.classifier.endpoint-name=local-e2e-classifier-endpoint",
-                "guardbench.sagemaker.classifier.system-prompt=local-e2e classifier system prompt"
+                "guardbench.sagemaker.classifier.endpoint-name=local-e2e-classifier-endpoint"
         })
 @Import(PostgresTestConfiguration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
