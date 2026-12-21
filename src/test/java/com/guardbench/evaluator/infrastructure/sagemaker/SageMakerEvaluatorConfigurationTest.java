@@ -37,6 +37,14 @@ class SageMakerEvaluatorConfigurationTest {
         }
     }
 
+    @Test
+    @DisplayName("worker가 비활성화되면 ClassifierPrompt가 없다")
+    void classifierPromptNotRegisteredWhenDisabled() {
+        try (var context = createContext(Map.of("guardbench.worker.enabled", "false"))) {
+            assertThat(context.getBeanNamesForType(ClassifierPrompt.class)).isEmpty();
+        }
+    }
+
     @Nested
     @DisplayName("Provider 호출 한도")
     class CallLimitTest {
