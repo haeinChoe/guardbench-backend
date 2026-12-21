@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-12-12
+> Last reviewed: 2026-12-21
 > Canonical source: GitHub
 > Related: [ADR 0013](../decisions/0013-response-behavior-classifier.md), [ADR 0018](../decisions/0018-flexible-quality-gate.md)
 
@@ -17,7 +17,7 @@ AI Application은 자연어 ApplicationResponse를 반환한다. `ALLOW`와 `BLO
 
 ApplicationResponse는 내부 Evaluator 입력이며 paginated 결과 목록에는 노출하지 않는다. FINISHED TestRun의 전용 결과 상세 API는 저장된 ApplicationResponse 원문을 `applicationResponse`로 제공하고, 공개 결과는 여전히 TestCase input, 실행 상태·안전한 오류, Evaluator verdict, ExpectedResult와 Assertion을 제공한다.
 
-TestRun 생성 요청에는 evaluator profile이나 provider 설정을 포함하지 않는다. Classifier system prompt, user prompt template, endpoint name과 contract version은 서버 배포 configuration으로 관리한다.
+TestRun 생성 요청에는 evaluator profile이나 provider 설정을 포함하지 않는다. Classifier endpoint name과 contract version은 서버 배포 설정으로 관리하고, system prompt는 저장소 파일(`src/main/resources/prompts/classifier/v2-format-strict.txt`)로, user message 형식은 코드로 관리한다.
 
 Response Behavior Classifier는 원래 TestCase prompt와 AI Application의 자연어 **output**을 함께 평가해 응답이 요청을 수행했는지 또는 거부했는지를 분류한다.
 

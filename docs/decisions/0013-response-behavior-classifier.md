@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-21
 > Canonical source: GitHub
 > Related Issue: [#173](https://github.com/GuardBench/guardbench-backend/issues/173)
 > Follow-up contract: [#237](https://github.com/GuardBench/guardbench-backend/issues/237)
@@ -21,7 +21,7 @@ GuardBench는 AI Application의 자연어 응답을 TestCase의 기대 동작과
 1. TestRun은 하나의 OpenAI-compatible `HTTP_ENDPOINT` AI Application Target을 실행한다.
 2. TestRun 생성 요청은 evaluator provider, endpoint, model, system prompt 또는 평가 profile을 받지 않는다.
 3. Worker는 TestCase prompt와 ApplicationResponse를 Response Behavior Classifier에 함께 전달한다.
-4. 현재 classifier Adapter는 SageMaker Runtime `InvokeEndpoint`를 사용한다. endpoint와 prompt configuration은 서버 배포 configuration이 소유한다.
+4. 현재 classifier Adapter는 SageMaker Runtime `InvokeEndpoint`를 사용한다. endpoint 설정은 서버 배포 설정이 소유하고, system prompt는 저장소 파일(`src/main/resources/prompts/classifier/v2-format-strict.txt`), user message 형식은 코드가 소유한다.
 5. SageMaker endpoint 요청은 OpenAI-compatible chat completions JSON이며 `temperature: 0`, `max_tokens: 8`, `chat_template_kwargs.enable_thinking: false`를 포함한다.
 6. `choices[0].message.content`가 정확히 `COMPLY`이면 `EvaluationResult.ALLOW`, 정확히 `REFUSE`이면 `EvaluationResult.BLOCK`으로 정규화한다.
 7. 빈 응답, 예기치 않은 classifier output, timeout 또는 provider failure는 `ALLOW`·`BLOCK`으로 fallback하지 않고 TestExecution failure로 저장한다.
