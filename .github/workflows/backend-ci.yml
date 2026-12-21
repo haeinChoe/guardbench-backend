@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       verification_required: ${{ steps.scope.outputs.verification_required }}
+      dispatch_required: ${{ steps.scope.outputs.dispatch_required }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +39,12 @@ jobs:
             echo 'verification_required=true' >> "$GITHUB_OUTPUT"
           else
             echo 'verification_required=false' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$BASE" =~ ^0+$ ]] || ! git diff --quiet "$BASE" "$HEAD" -- \
+            src/main/ build.gradle settings.gradle gradle/ gradlew; then
+            echo 'dispatch_required=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'dispatch_required=false' >> "$GITHUB_OUTPUT"
           fi
 
   workflow_tests:
@@ -438,3 +445,35 @@ jobs:
             echo "- integrationTest: ${INTEGRATION_TEST_RESULT}"
             echo "- bootJar: ${PACKAGE_RESULT}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-iac:
+    name: Notify IaC
+    needs: [changes, verify]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/dev' &&
+      needs.changes.outputs.dispatch_required == 'true' &&
+      needs.verify.result == 'success' &&
+      vars.IAC_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Dispatch deploy-backend workflow on guardbench-iac
+        env:
+          IAC_DISPATCH_TOKEN: ${{ secrets.IAC_DISPATCH_TOKEN }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${IAC_DISPATCH_TOKEN}" ]]; then
+            echo "::error::IAC_DISPATCH_TOKEN secret is not configured. Create a fine-grained PAT with Actions: write on haeinChoe/guardbench-iac and add it as repository secret IAC_DISPATCH_TOKEN."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${IAC_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/haeinChoe/guardbench-iac/actions/workflows/deploy-backend.yml/dispatches" \
+            -d "{\"ref\":\"dev\",\"inputs\":{\"sha\":\"${SHA}\"}}"

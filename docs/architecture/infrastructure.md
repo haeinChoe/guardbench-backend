@@ -166,15 +166,14 @@ docker push {account}.dkr.ecr.ap-northeast-2.amazonaws.com/guardbench-dev:{git-s
 
 Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행한다. `workflow_dispatch`는 수동 CI
 검증 전용이며, deployment input이나 AWS/OIDC 접근 권한을 제공하지 않는다. 현재 workflow에는 ECS/ECR
-배포 job과 worker image sync 경로가 없다. 사용할 수 있는 cloud runtime이 없으므로 실제 배포는 하지
-않으며, `staging`은 향후 main 기준 코드가 배포될 환경을 가리키는 문서 개념이다.
+배포 job과 worker image sync 경로가 없다.
+
+배포는 `guardbench-iac`가 맡고([ADR 0004](https://github.com/haeinChoe/guardbench-iac/blob/dev/docs/decisions/0004-backend-deploy.md)), Backend CI는 `dev` push에서 이미지 관련 파일이 바뀌고 `verify`를 통과하면 commit SHA를 `deploy-backend.yml`에 알리기만 한다. Backend 저장소에는 AWS 권한이 없으며, 호출 여부는 저장소 변수 `IAC_DEPLOY_ENABLED`로 켜고 끈다. PR, `main` push, 수동 실행에서는 호출하지 않는다.
 
 `dev`와 `main`은 integration/stable Git branch다. 두 branch ruleset 모두 PR과 status context `verify`를
 요구한다. main ruleset은 기존 PR 보호, branch deletion 및 non-fast-forward 방지 규칙을 유지한다.
 
-이 문서의 AWS topology, resource, OIDC 및 Task Definition 값은 인프라 아키텍처 계약과 향후 배포 설계를
-기록한다. 이 정보는 현재 Backend CI가 배포를 실행하거나 cloud resource를 사용할 수 있음을 의미하지
-않는다. 향후 `main → staging` runtime 배포와 worker 동기화는 별도 Issue에서 정의한다.
+이 문서의 AWS topology, resource, OIDC 및 Task Definition 값은 인프라 설계를 기록한 것이며, 실제 자원과 배포 설정은 `guardbench-iac`에서 관리한다. Backend CI가 직접 배포를 실행하거나 AWS 리소스에 접근하지는 않는다. 향후 `main → staging` 배포는 별도 Issue에서 정의한다.
 
 ### Task 환경변수
 
