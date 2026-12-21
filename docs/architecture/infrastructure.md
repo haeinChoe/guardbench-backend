@@ -173,7 +173,7 @@ Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행�
 `dev`와 `main`은 integration/stable Git branch다. 두 branch ruleset 모두 PR과 status context `verify`를
 요구한다. main ruleset은 기존 PR 보호, branch deletion 및 non-fast-forward 방지 규칙을 유지한다.
 
-이 문서의 AWS topology, resource, OIDC 및 Task Definition 값은 `guardbench-iac`가 적용하는 인프라 계약이다. Backend CI가 직접 배포를 실행하거나 AWS 리소스에 접근하지는 않는다. 향후 `main → staging` 배포는 별도 Issue에서 정의한다.
+이 문서의 AWS topology, resource, OIDC 및 Task Definition 값은 인프라 설계를 기록한 것이며, 실제 자원과 배포 설정은 `guardbench-iac`에서 관리한다. Backend CI가 직접 배포를 실행하거나 AWS 리소스에 접근하지는 않는다. 향후 `main → staging` 배포는 별도 Issue에서 정의한다.
 
 ### Task 환경변수
 
