@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Infra
-> Last reviewed: 2026-09-04
+> Last reviewed: 2026-12-21
 > Canonical source: GitHub
 > Origin: [Notion 인프라 구성 설계](https://app.notion.com/p/3c0eeed6b62d81269f60e1c69fbf9fcc)
 > Approved by: Issue #87 요청자의 2026-08-27 배포 결정
@@ -219,6 +219,26 @@ Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행�
 현재 consumer는 한 번에 최대 10개를 받고, 결과 DB commit 뒤 `DeleteMessage`한다. nack에는 `ChangeMessageVisibility`를 호출하지 않으므로 ADR 0005의 약 5초 조기 재시도 대신 현재 visibility가 끝나는 약 30초 뒤 재전달된다. 이는 최초 배포의 알려진 복구 지연으로 수용하고, 15초 Provider timeout보다 visibility를 짧게 낮추지는 않는다.
 
 Outbox Publisher는 같은 Task 안에서 1초 fixed delay, batch 10으로 `SendMessageBatch`를 호출한다. 실패 항목은 `PENDING`에 남아 다음 1초 주기에 다시 시도되며 현재 구현에는 지수 backoff가 없다. `PUBLISHED` 자동 정리도 하지 않는다.
+
+### Worker 헬스체크
+
+`GET /health/worker`는 Worker가 시작한 뒤 세 Queue(resolve, work-items, finalize)를 각각 한 번 이상 성공적으로 읽었는지 알려 준다. 모두 읽었으면 `200`, 아니면 `503`이다. 본문은 `/health`처럼 비어 있다.
+
+- `ReceiveMessage` 호출이 성공하면 읽은 것으로 본다. 메시지가 없는 빈 응답도 성공이다. 호출이 예외로 끝나면 기록하지 않는다.
+- 메시지 처리 결과와는 관계없다. 시험 메시지나 TestRun을 만들지 않는다.
+- 한 번 `200`이 되면 다시 `503`이 되지 않는다. SQS 장애 때 Worker가 계속 재시작되는 것을 막기 위해서다.
+- `WORKER_ENABLED=true`일 때만 이 주소가 있다. API만 켜면 `404`이다. `/health`는 바뀌지 않는다.
+- ECS rolling 배포는 새 Worker가 이 검사를 통과해야 이전 Worker를 내린다. Task Definition의 헬스체크 설정은 `guardbench-iac`에서 한다.
+
+이미지에는 Paketo health checker가 들어 있다. 이미지에 셸이 없으므로 exec 형식(`CMD`)으로 실행한다. 대상 주소는 환경변수로 정하며, 같은 이미지를 API와 Worker가 함께 쓰므로 이미지에는 넣지 않고 Task Definition의 container environment에 둔다.
+
+| 값 | 설명 |
+| --- | --- |
+| 명령 | `["CMD", "/workspace/health-check"]` |
+| `THC_PATH` | Worker는 `/health/worker`, API는 `/health` |
+| `THC_PORT` | 기본값 `8080` |
+
+성공하면 종료 코드 `0`, 실패하면 `0`이 아닌 값이다. 대상은 항상 컨테이너 안의 localhost이다. Gradle `bootBuildImage`의 `java-tiny` builder에는 health checker buildpack이 없어 `build.gradle`에서 따로 추가한다.
 
 ## IAM
 
