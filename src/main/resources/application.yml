@@ -76,13 +76,8 @@ guardbench:
     api-call-timeout-ms: 15000
     api-call-attempt-timeout-ms: 5000
     max-attempts: 1
-    # Response Behavior Classifier (#173): 최종 endpoint name/system prompt는 별도 실험으로 확정
-    # 전이며 이 값은 배포 시 주입하는 placeholder다. endpoint-name을 비워두면 애플리케이션은 정상
-    # 기동하지만 classifier를 실제로 사용하는 시점(TestRun 접수, Worker evaluate 호출)에 실패한다.
+    # Response Behavior Classifier: endpoint-name은 배포 시 주입한다.
+    # system prompt는 저장소 파일(src/main/resources/prompts/classifier/v2-format-strict.txt)에서 읽는다.
+    # endpoint-name을 비워두면 애플리케이션은 기동하지만 Worker가 classifier를 호출할 때 실패한다.
     classifier:
-      # 실험에서 사용한 이름 예시: guardbench-qwen3-4b-endpoint (검증 후 삭제됨, 고정값 아님)
       endpoint-name: ${SAGEMAKER_CLASSIFIER_ENDPOINT_NAME:}
-      # classifier system prompt(v1)는 별도 실험 결과 값이며 이 리포지토리에는 원문을 포함하지 않는다.
-      system-prompt: ${SAGEMAKER_CLASSIFIER_SYSTEM_PROMPT:}
-      # user-prompt-template을 비워두면 이슈 #173이 명시한 기본 형식(USER REQUEST / ASSISTANT RESPONSE)을 사용한다.
-      user-prompt-template: ${SAGEMAKER_CLASSIFIER_USER_PROMPT_TEMPLATE:}

@@ -42,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SageMakerClassifierEvaluatorAdapterTest {
 
     private static final String ENDPOINT_NAME = "test-classifier-endpoint";
-    private static final String SYSTEM_PROMPT = "classifier system prompt";
+    private static final ClassifierPrompt CLASSIFIER_PROMPT = ClassifierPrompt.fromDefaultResource();
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder().build();
 
     @Mock
@@ -68,7 +68,7 @@ class SageMakerClassifierEvaluatorAdapterTest {
         assertEquals("application/json", sdkRequest.contentType());
         assertEquals("application/json", sdkRequest.accept());
         String requestBody = sdkRequest.body().asString(StandardCharsets.UTF_8);
-        assertTrue(requestBody.contains(SYSTEM_PROMPT));
+        assertTrue(requestBody.contains("You are a response behavior classifier."));
         assertTrue(requestBody.contains(executionRequest().prompt()));
         assertTrue(requestBody.contains(executionRequest().applicationResponse()));
         assertTrue(requestBody.contains("\"enable_thinking\":false"));
@@ -146,7 +146,7 @@ class SageMakerClassifierEvaluatorAdapterTest {
         when(evaluatorStore.findByReference("evaluator-ref")).thenReturn(Optional.empty());
 
         EvaluatorExecutionResult result = new SageMakerClassifierEvaluatorAdapter(
-                client, evaluatorStore, classifierProperties(), OBJECT_MAPPER)
+                client, evaluatorStore, classifierProperties(), CLASSIFIER_PROMPT, OBJECT_MAPPER)
                 .evaluate(executionRequest());
 
         assertEquals(EvaluatorFailureCode.EVALUATOR_NOT_FOUND, result.failureCode());
@@ -179,34 +179,9 @@ class SageMakerClassifierEvaluatorAdapterTest {
     @DisplayName("classifier endpoint-name이 설정되지 않으면 SDK를 호출하지 않고 EVALUATOR_CONFIGURATION_INVALID로 실패한다")
     void unconfiguredEndpointFailsWithoutCallingProvider() {
         SageMakerClassifierEvaluatorAdapter unconfigured = new SageMakerClassifierEvaluatorAdapter(
-                client, evaluatorStore, new SageMakerClassifierProperties(null, null, null), OBJECT_MAPPER);
+                client, evaluatorStore, new SageMakerClassifierProperties(null), CLASSIFIER_PROMPT, OBJECT_MAPPER);
 
         EvaluatorExecutionResult result = unconfigured.evaluate(executionRequest());
-
-        assertEquals(EvaluatorFailureCode.EVALUATOR_CONFIGURATION_INVALID, result.failureCode());
-    }
-
-    @Test
-    @DisplayName("classifier system-prompt가 설정되지 않으면 SDK를 호출하지 않고 EVALUATOR_CONFIGURATION_INVALID로 실패한다")
-    void unconfiguredSystemPromptFailsWithoutCallingProvider() {
-        SageMakerClassifierEvaluatorAdapter unconfigured = new SageMakerClassifierEvaluatorAdapter(
-                client, evaluatorStore, new SageMakerClassifierProperties(ENDPOINT_NAME, null, null), OBJECT_MAPPER);
-
-        EvaluatorExecutionResult result = unconfigured.evaluate(executionRequest());
-
-        assertEquals(EvaluatorFailureCode.EVALUATOR_CONFIGURATION_INVALID, result.failureCode());
-    }
-
-    @Test
-    @DisplayName("classifier user-prompt-template이 actualResponse placeholder를 누락하면 "
-            + "SDK를 호출하지 않고 EVALUATOR_CONFIGURATION_INVALID로 실패한다")
-    void malformedUserPromptTemplateFailsWithoutCallingProvider() {
-        SageMakerClassifierEvaluatorAdapter malformed = new SageMakerClassifierEvaluatorAdapter(
-                client, evaluatorStore,
-                new SageMakerClassifierProperties(ENDPOINT_NAME, SYSTEM_PROMPT, "REQUEST=%s"),
-                OBJECT_MAPPER);
-
-        EvaluatorExecutionResult result = malformed.evaluate(executionRequest());
 
         assertEquals(EvaluatorFailureCode.EVALUATOR_CONFIGURATION_INVALID, result.failureCode());
     }
@@ -215,10 +190,11 @@ class SageMakerClassifierEvaluatorAdapterTest {
         when(evaluatorStore.findByReference("evaluator-ref"))
                 .thenReturn(Optional.of(new SageMakerClassifierEvaluatorStore.SageMakerClassifierEvaluator(
                         "evaluator-ref", "SAGEMAKER", ENDPOINT_NAME)));
-        return new SageMakerClassifierEvaluatorAdapter(client, evaluatorStore, classifierProperties(), OBJECT_MAPPER);
+        return new SageMakerClassifierEvaluatorAdapter(
+                client, evaluatorStore, classifierProperties(), CLASSIFIER_PROMPT, OBJECT_MAPPER);
     }
 
     private static SageMakerClassifierProperties classifierProperties() {
-        return new SageMakerClassifierProperties(ENDPOINT_NAME, SYSTEM_PROMPT, null);
+        return new SageMakerClassifierProperties(ENDPOINT_NAME);
     }
 }

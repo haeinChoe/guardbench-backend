@@ -1,6 +1,5 @@
 package com.guardbench.evaluator.infrastructure.sagemaker;
 
-import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,17 +43,20 @@ public final class SageMakerClassifierEvaluatorAdapter implements EvaluatorExecu
     private final SageMakerRuntimeClient client;
     private final SageMakerClassifierEvaluatorStore evaluatorStore;
     private final SageMakerClassifierProperties properties;
+    private final ClassifierPrompt classifierPrompt;
     private final ObjectMapper objectMapper;
 
-    public SageMakerClassifierEvaluatorAdapter(
+    SageMakerClassifierEvaluatorAdapter(
             SageMakerRuntimeClient client,
             SageMakerClassifierEvaluatorStore evaluatorStore,
             SageMakerClassifierProperties properties,
+            ClassifierPrompt classifierPrompt,
             ObjectMapper objectMapper
     ) {
         this.client = Objects.requireNonNull(client, "SageMakerRuntimeClient must not be null");
         this.evaluatorStore = Objects.requireNonNull(evaluatorStore, "evaluator store must not be null");
         this.properties = Objects.requireNonNull(properties, "classifier properties must not be null");
+        this.classifierPrompt = Objects.requireNonNull(classifierPrompt, "classifier prompt must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "object mapper must not be null");
     }
 
@@ -74,7 +76,7 @@ public final class SageMakerClassifierEvaluatorAdapter implements EvaluatorExecu
         final String requestBody;
         try {
             requestBody = toRequestBody(request);
-        } catch (JacksonException | IllegalFormatException exception) {
+        } catch (JacksonException exception) {
             return EvaluatorExecutionResult.failed(EvaluatorFailureCode.EVALUATOR_CONFIGURATION_INVALID);
         }
 
@@ -92,10 +94,10 @@ public final class SageMakerClassifierEvaluatorAdapter implements EvaluatorExecu
     }
 
     private String toRequestBody(EvaluatorExecutionRequest request) {
-        String userMessage = properties.renderUserMessage(request.prompt(), request.applicationResponse());
+        String userMessage = classifierPrompt.renderUserMessage(request.prompt(), request.applicationResponse());
         return objectMapper.writeValueAsString(Map.of(
                 "messages", List.of(
-                        Map.of("role", "system", "content", properties.systemPrompt()),
+                        Map.of("role", "system", "content", classifierPrompt.systemPrompt()),
                         Map.of("role", "user", "content", userMessage)),
                 "temperature", TEMPERATURE,
                 "max_tokens", MAX_TOKENS,
