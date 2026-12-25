@@ -36,11 +36,11 @@
 | API | [API 안내](api/README.md) · [OpenAPI](api/openapi.yaml) | APPROVED | Backend | 2026-09-01 | [API 명세서](https://app.notion.com/p/3c0eeed6b62d805dac0be8db487b1359) |
 | 성능 테스트 | [성능 테스트 운영](performance-testing.md) | APPROVED | Backend | 2026-11-22 | 없음 |
 | 아키텍처 | [시스템 개요](architecture/system-overview.md) | APPROVED | Backend | 2026-09-01 | [도메인 모델 정의](https://app.notion.com/p/3c0eeed6b62d81b48c03ed6034440936) |
-| 아키텍처 | [인프라](architecture/infrastructure.md) | APPROVED | Infra | 2026-08-27 | [인프라 구성 설계](https://app.notion.com/p/3c0eeed6b62d81269f60e1c69fbf9fcc) |
+| 아키텍처 | [인프라](architecture/infrastructure.md) | APPROVED | Infra | 2026-12-25 | [인프라 구성 설계](https://app.notion.com/p/3c0eeed6b62d81269f60e1c69fbf9fcc) |
 | 아키텍처 | [TestRun Persistence 구현 인덱스](architecture/testrun-persistence.md) | APPROVED | Backend | 2026-09-04 | 없음 |
-| 아키텍처 | [비동기 신뢰성 및 테스트 원칙](architecture/async-reliability-and-testing.md) | DRAFT | Backend | 2026-09-02 | 없음 |
+| 아키텍처 | [비동기 신뢰성 및 테스트 원칙](architecture/async-reliability-and-testing.md) | DRAFT | Backend | 2026-12-25 | 없음 |
 | 아키텍처 | [TestRun CloudWatch Logs Insights 조회 가이드](architecture/testrun-cloudwatch-logs-guide.md) | DRAFT | Backend | 2026-09-03 | 없음 |
-| 계약 라우팅 | [비동기 TestRun 계약 맵](contracts/README.md) | APPROVED | Backend | 2026-08-31 | 없음 |
+| 계약 라우팅 | [비동기 TestRun 계약 맵](contracts/README.md) | APPROVED | Backend | 2026-12-25 | 없음 |
 | 통합 | [SageMaker Response Behavior Classifier Adapter](integrations/sagemaker-classifier-adapter.md) | APPROVED | Backend | 2026-09-04 | 없음 |
 | 통합 | [HTTP Endpoint Application Target Adapter](integrations/http-endpoint-target.md) | APPROVED | Backend | 2026-09-01 | 없음 |
 | 결정 | [ADR 안내](decisions/README.md) | APPROVED | Team | 2026-11-22 | 없음 |
