@@ -215,13 +215,12 @@ Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행�
 | `SQS_ENABLED` | 공통 | `true` | SQS client와 Outbox Publisher 활성화 |
 | `WORKER_ENABLED` | 역할별 | API `false`, Worker `true` | Worker 전용 Bean 선택. 배포가 값을 검사하며 설정 파일로 바꿀 수 없다 |
 | `SAGEMAKER_CLASSIFIER_ENDPOINT_NAME` | 공통 | SSM `classifier_endpoint_name` (`guardbench-qwen3-4b-endpoint`) | Real-Time endpoint 이름 |
-| `SPRING_TASK_SCHEDULING_POOL_SIZE` | 공통 | `4` | scheduled method가 서로 막지 않도록 scheduling pool 확장 (Spring 기본값은 1) |
 | `GUARDBENCH_WORKER_WORK_ITEMS_CONCURRENCY` | Worker | `dev.json`의 `worker.workItemsConcurrency` (현재 `8`) | Task 내부 WorkItems 동시 실행 상한. 양의 정수이며 Resolve/Finalize에는 적용하지 않음 |
 | `GUARDBENCH_SQS_QUEUE_URLS_RESOLVE` | 공통 | SSM `queue_url_resolve` | startup의 `GetQueueUrl` 호출 제거 |
 | `GUARDBENCH_SQS_QUEUE_URLS_WORK_ITEMS` | 공통 | SSM `queue_url_work_items` | startup의 `GetQueueUrl` 호출 제거 |
 | `GUARDBENCH_SQS_QUEUE_URLS_RUN_FINALIZE` | 공통 | SSM `queue_url_run_finalize` | startup의 `GetQueueUrl` 호출 제거 |
 
-Worker Task Definition에는 위 표 외에 `THC_PATH`, `THC_PORT`가 들어간다. `GUARDBENCH_WORKER_WORK_ITEMS_SHUTDOWN_TIMEOUT_SECONDS`는 주입하지 않으므로 `application.yml` 기본값 `30`(초)을 쓴다.
+Worker Task Definition에는 위 표 외에 `THC_PATH`, `THC_PORT`가 들어간다. scheduling 스레드 수는 환경변수로 넣지 않고 `application.yml`의 `spring.task.scheduling.pool.size`(현재 `5`, `@Scheduled` 메서드 수와 같음)를 쓴다. `GUARDBENCH_WORKER_WORK_ITEMS_SHUTDOWN_TIMEOUT_SECONDS`는 주입하지 않으므로 `application.yml` 기본값 `30`(초)을 쓴다.
 
 Classifier system prompt는 Task 환경변수로 주입하지 않고 저장소 파일(`src/main/resources/prompts/classifier/v2-format-strict.txt`)에서 읽으며, user message 형식은 코드에 고정한다.
 
