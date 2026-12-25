@@ -6,34 +6,34 @@
 > Canonical source: GitHub
 > Origin: [Notion 인프라 구성 설계](https://app.notion.com/p/3c0eeed6b62d81269f60e1c69fbf9fcc)
 > Approved by: Issue #87 요청자의 2026-08-27 배포 결정
-> Updated by: [Issue #182](https://github.com/GuardBench/guardbench-backend/issues/182), [guardbench-iac PR #39](https://github.com/GuardBench/guardbench-iac/pull/39), [Issue #66](https://github.com/haeinChoe/guardbench-backend/issues/66)
+> Updated by: [Issue #182](https://github.com/GuardBench/guardbench-backend/issues/182), [guardbench-iac PR #39](https://github.com/GuardBench/guardbench-iac/pull/39), [Issue #66](https://github.com/haeinChoe/guardbench-backend/issues/66), [Issue #70](https://github.com/haeinChoe/guardbench-backend/issues/70)
 
 이 문서는 GuardBench Backend가 AWS 인프라에 기대는 계약이다. 실제 자원과 배포 설정은 `guardbench-iac`가 관리한다([ADR 0004](https://github.com/haeinChoe/guardbench-iac/blob/dev/docs/decisions/0004-backend-deploy.md)). 이 문서는 Backend가 의존하는 사실만 적고 자원 값은 iac 파일을 가리킨다. 공개 API·Domain·DB schema와 [ADR 0005](../decisions/0005-async-test-run-execution-contract.md)·[ADR 0008](../decisions/0008-async-testrun-persistence-contract.md)의 메시지·claim·Outbox 의미는 이 문서가 바꾸지 않는다.
 
-이 문서의 값은 dev 환경 기준이며 Backend `dev` `14b3eea`와 iac `dev` `487ff43`을 확인해 적었다. iac 파일 링크(ADR 0004 제외)는 모두 commit `487ff43bc09fbcba1874cf92762ebe8f9bbd0375`에 고정했다.
+이 문서의 값은 dev 환경 기준이며 Backend `dev` `e7fa356`과 iac `dev` `7410bc4`를 확인해 적었다. iac 파일 링크(ADR 0004 제외)는 모두 commit `7410bc4dead743616fe125cc243abdbd32bb4ccc`에 고정했다.
 
 ## iac 참조 파일
 
 | 주제 | iac 파일 |
 | --- | --- |
-| VPC, subnet, NAT Gateway | [`terraform/shared/vpc.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/vpc.tf) |
-| VPC Endpoint | [`terraform/shared/vpc-endpoints.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/vpc-endpoints.tf) |
-| ECR | [`terraform/shared/ecr.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/ecr.tf) |
-| ECS Cluster | [`terraform/shared/ecs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/ecs.tf) |
-| ECS Service, Task Role, Log Group | [`terraform/dev/ecs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/ecs.tf) |
-| ALB, Target Group | [`terraform/dev/alb.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/alb.tf) |
-| Security Group | [`terraform/dev/security-groups.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/security-groups.tf) |
-| SQS | [`terraform/dev/sqs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/sqs.tf) |
-| RDS | [`terraform/dev/rds.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/rds.tf) |
-| Worker 자동 확장 | [`terraform/dev/dev-worker-autoscaling.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/dev-worker-autoscaling.tf) |
-| 배포가 읽는 SSM Parameter | [`terraform/dev/backend-deploy.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/backend-deploy.tf) |
-| SNS, alarm | [`terraform/dev/observability.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/observability.tf) |
-| SageMaker classifier | [`terraform/dev/sagemaker-classifier.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/sagemaker-classifier.tf) |
-| S3, CloudFront | [`terraform/frontend-dev/cloudfront-s3.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/frontend-dev/cloudfront-s3.tf) |
-| Task 환경변수 맵 | [`deploy/backend/environment.json`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/deploy/backend/environment.json) |
-| API·Worker CPU, memory, Worker 동시성 | [`deploy/backend/dev.json`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/deploy/backend/dev.json) |
-| Task Definition 조립과 Worker 컨테이너 헬스체크 | [`scripts/backend-deploy/task-definitions.ts`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/scripts/backend-deploy/task-definitions.ts) |
-| 배포 절차 | [`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/docs/backend-deploy.md) |
+| VPC, subnet, NAT Gateway | [`terraform/shared/vpc.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/vpc.tf) |
+| VPC Endpoint | [`terraform/shared/vpc-endpoints.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/vpc-endpoints.tf) |
+| ECR | [`terraform/shared/ecr.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/ecr.tf) |
+| ECS Cluster | [`terraform/shared/ecs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/ecs.tf) |
+| ECS Service, Task Role, Log Group | [`terraform/dev/ecs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/ecs.tf) |
+| ALB, Target Group | [`terraform/dev/alb.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/alb.tf) |
+| Security Group | [`terraform/dev/security-groups.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/security-groups.tf) |
+| SQS | [`terraform/dev/sqs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/sqs.tf) |
+| RDS | [`terraform/dev/rds.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/rds.tf) |
+| Worker 자동 확장 | [`terraform/dev/dev-worker-autoscaling.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/dev-worker-autoscaling.tf) |
+| 배포가 읽는 SSM Parameter | [`terraform/dev/backend-deploy.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/backend-deploy.tf) |
+| SNS, alarm | [`terraform/dev/observability.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/observability.tf) |
+| SageMaker classifier | [`terraform/dev/sagemaker-classifier.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/sagemaker-classifier.tf) |
+| S3, CloudFront | [`terraform/frontend-dev/cloudfront-s3.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/frontend-dev/cloudfront-s3.tf) |
+| Task 환경변수 맵 | [`deploy/backend/environment.json`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/deploy/backend/environment.json) |
+| API·Worker CPU, memory, Worker 동시성 | [`deploy/backend/dev.json`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/deploy/backend/dev.json) |
+| Task Definition 조립과 Worker 컨테이너 헬스체크 | [`scripts/backend-deploy/task-definitions.ts`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/scripts/backend-deploy/task-definitions.ts) |
+| 배포 절차 | [`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/docs/backend-deploy.md) |
 
 ## 전체 topology
 
@@ -76,7 +76,7 @@ API와 Worker는 같은 이미지로 실행하며 `WORKER_ENABLED` 값만 다르
 
 ### VPC와 subnet
 
-- 공유 VPC는 public subnet과 private subnet을 2개 AZ에 둔다([`vpc.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/vpc.tf)).
+- 공유 VPC는 public subnet과 private subnet을 2개 AZ에 둔다([`vpc.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/vpc.tf)).
 - public subnet은 Internet Gateway default route를 가지며 ALB와 NAT Gateway를 둔다.
 - ECS Task, RDS와 Interface Endpoint는 private subnet에 둔다. RDS는 `publicly_accessible=false`이고 ECS Task에는 public IP를 할당하지 않는다.
 - private subnet의 default route는 NAT Gateway 하나를 향한다. NAT Gateway는 첫 번째 public subnet에 있는 단일 NAT Gateway다.
@@ -88,7 +88,7 @@ Worker는 고객 AI Application(HTTP Application Target)을 호출한다. AWS �
 
 ### VPC Endpoint
 
-AWS API 호출은 가능한 한 VPC Endpoint로 보낸다. Backend가 쓰는 Endpoint는 SQS, SageMaker Runtime, ECR API/DKR, S3 Gateway, CloudWatch Logs, Secrets Manager다. ECS Exec용 `ssmmessages` Endpoint도 있다. 전체 목록과 Private DNS 설정은 [`vpc-endpoints.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/shared/vpc-endpoints.tf)에서 확인한다.
+AWS API 호출은 가능한 한 VPC Endpoint로 보낸다. Backend가 쓰는 Endpoint는 SQS, SageMaker Runtime, ECR API/DKR, S3 Gateway, CloudWatch Logs, Secrets Manager다. ECS Exec용 `ssmmessages` Endpoint도 있다. 전체 목록과 Private DNS 설정은 [`vpc-endpoints.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/shared/vpc-endpoints.tf)에서 확인한다.
 
 ### CloudFront와 ALB 연결
 
@@ -109,7 +109,7 @@ AWS API 호출은 가능한 한 VPC Endpoint로 보낸다. Backend가 쓰는 End
 | `guardbench-dev-rds-sg` | RDS | API SG, Worker SG와 개발자용 DB access host SG의 TCP 5432 | 없음 |
 | `guardbench-dev-vpce-sg`(shared) | Interface Endpoint | dev에서는 API SG, Worker SG와 DB access host SG의 TCP 443을 추가한다 | 없음 |
 
-규칙의 원본은 [`security-groups.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/security-groups.tf)다.
+규칙의 원본은 [`security-groups.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/security-groups.tf)다.
 
 ## API와 Worker 역할 분리
 
@@ -137,7 +137,7 @@ Outbox Publisher와 `SqsClient`는 `guardbench.sqs.enabled=true`(`SQS_ENABLED`)�
 
 ### Worker 자동 확장
 
-Worker Service는 Application Auto Scaling `ecs:service:DesiredCount` 대상이며 [`dev-worker-autoscaling.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/dev-worker-autoscaling.tf)가 정의한다.
+Worker Service는 Application Auto Scaling `ecs:service:DesiredCount` 대상이며 [`dev-worker-autoscaling.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/dev-worker-autoscaling.tf)가 정의한다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -146,7 +146,7 @@ Worker Service는 Application Auto Scaling `ecs:service:DesiredCount` 대상이�
 | 확장 지표 | `gb-workitems` Queue의 `ApproximateNumberOfMessagesVisible` ≥ 64 또는 `ApproximateAgeOfOldestMessage` ≥ 20초, 1분 1회. Task 1개 증가, cooldown 60초 |
 | 축소 조건 | 같은 Queue에서 보이는 메시지 ≤ 8이고 가장 오래된 메시지 나이 ≤ 0이 1분 단위로 10회 연속. Task 1개 감소, cooldown 600초 |
 
-첫 배포 전에는 Service의 desired count가 0이고 이미지가 없으므로, Terraform은 최소 개수를 0으로 등록해 Task가 먼저 뜨지 않게 한다. 배포 workflow가 Worker를 배포한 직후 최소 개수를 `worker-min-capacity`로 맞춘다([`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/docs/backend-deploy.md)).
+첫 배포 전에는 Service의 desired count가 0이고 이미지가 없으므로, Terraform은 최소 개수를 0으로 등록해 Task가 먼저 뜨지 않게 한다. 배포 workflow가 Worker를 배포한 직후 최소 개수를 `worker-min-capacity`로 맞춘다([`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/docs/backend-deploy.md)).
 
 Worker가 여러 Task로 늘어나도 Backend 계약은 같다. 같은 메시지는 DB claim으로 한 Task만 실행하고, Outbox Publisher는 여러 Task에서 함께 실행해도 안전하다. Resolve/Finalize consumer는 Task마다 한 번에 최대 10개를 받아 순차 처리한다.
 
@@ -179,7 +179,7 @@ ALB Target Group은 `GET /health`를 사용한다. matcher `200`, interval `30�
 
 ## 이미지와 배포 경계
 
-Backend 저장소에는 Dockerfile이 없다. Spring Boot Gradle plugin의 `bootBuildImage`로 Java 21 OCI image를 만든다. 이미지 빌드와 ECR push, Task Definition 등록, ECS 배포는 `guardbench-iac`의 workflow가 수행한다([`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/docs/backend-deploy.md)).
+Backend 저장소에는 Dockerfile이 없다. Spring Boot Gradle plugin의 `bootBuildImage`로 Java 21 OCI image를 만든다. 이미지 빌드와 ECR push, Task Definition 등록, ECS 배포는 `guardbench-iac`의 workflow가 수행한다([`docs/backend-deploy.md`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/docs/backend-deploy.md)).
 
 - ECR repository는 tag를 immutable로 두고, Task Definition은 `latest`가 아니라 Backend commit SHA tag를 쓴다.
 - `bootBuildImage`는 builder/buildpack을 항상 pull(`pullPolicy=ALWAYS`)해 최신 patch JRE를 받고, CVE-2026-114938 완화를 위해 runtime `JAVA_TOOL_OPTIONS`에 `-XX:-UseBASE64Intrinsics`를 추가한다.
@@ -202,7 +202,7 @@ Backend CI는 `dev`와 `main` 대상 PR·push에서 필요한 검증을 수행�
 
 ## Task 환경변수
 
-환경변수 이름과 값의 출처는 [`environment.json`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/deploy/backend/environment.json) 한 파일에 있고, 값이 비어 있으면 배포가 Task Definition을 만들지 않고 멈춘다. 값은 Terraform이 기록한 SSM Parameter(`/guardbench/dev/backend/environment/*`)나 `dev.json`에서 온다.
+환경변수 이름과 값의 출처는 [`environment.json`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/deploy/backend/environment.json) 한 파일에 있고, 값이 비어 있으면 배포가 Task Definition을 만들지 않고 멈춘다. 값은 Terraform이 기록한 SSM Parameter(`/guardbench/dev/backend/environment/*`)나 `dev.json`에서 온다.
 
 | 이름 | 역할 | 값 또는 주입원 | 이유 |
 | --- | --- | --- | --- |
@@ -234,7 +234,7 @@ Queue URL 세 개는 secret이 아니며 Task Definition 환경변수로 직접 
 | `guardbench-dev-gb-workitems` | `TestExecutionRequested` | 같은 이름 + `-dlq` |
 | `guardbench-dev-gb-run-finalize` | `TestExecutionCompleted` | 같은 이름 + `-dlq` |
 
-세 Source Queue는 Standard이며 visibility timeout `90초`, receive wait time `20초`이고 retention은 지정하지 않아 SQS 기본값(4일)을 쓴다. 각 Source Queue의 redrive policy는 자기 DLQ를 가리키며 `maxReceiveCount=5`다. 각 DLQ의 retention은 `14일`이다. 원본은 [`sqs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/sqs.tf)다.
+세 Source Queue는 Standard이며 visibility timeout `90초`, receive wait time `20초`이고 retention은 지정하지 않아 SQS 기본값(4일)을 쓴다. 각 Source Queue의 redrive policy는 자기 DLQ를 가리키며 `maxReceiveCount=5`다. 각 DLQ의 retention은 `14일`이다. 원본은 [`sqs.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/sqs.tf)다.
 
 ### 시간 값의 관계
 
@@ -256,7 +256,7 @@ Outbox Publisher는 API와 Worker Task 안에서 1초 fixed delay, batch 10으�
 
 ## RDS PostgreSQL
 
-설정 원본은 [`rds.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/rds.tf)이며 Backend가 의존하는 값은 다음과 같다.
+설정 원본은 [`rds.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/rds.tf)이며 Backend가 의존하는 값은 다음과 같다.
 
 | 설정 | dev 값 |
 | --- | --- |
@@ -284,19 +284,24 @@ API와 Worker가 같은 role(`guardbench-dev-ecs-exec-role`)을 쓴다.
 
 ### Application task role
 
-API와 Worker는 역할별로 분리된 Task Role이 아니라 같은 Task Role `guardbench-dev-app-task-role`을 쓴다. Application 호출 주체는 API key가 아니라 ECS task role의 IAM credentials다. 이 role의 권한은 다음과 같다.
+API와 Worker는 각자 Task Role을 쓴다. API는 `guardbench-dev-api-task-role`, Worker는 `guardbench-dev-worker-task-role`이다. Application 호출 주체는 API key가 아니라 ECS task role의 IAM credentials다. 배포는 SSM target `api-task-role-arn`, `worker-task-role-arn`을 읽어 역할별 Task Definition에 넣는다.
 
-- 세 Source Queue ARN: `sqs:SendMessage`, `sqs:ReceiveMessage`, `sqs:DeleteMessage`
-- SageMaker classifier endpoint 하나(`arn:aws:sagemaker:ap-northeast-2:<account-id>:endpoint/guardbench-qwen3-4b-endpoint`): `sagemaker:InvokeEndpoint`
-- ECS Exec용 `ssmmessages:CreateControlChannel`, `CreateDataChannel`, `OpenControlChannel`, `OpenDataChannel`
+| 권한 | 대상 | API role | Worker role |
+| --- | --- | --- | --- |
+| `sqs:SendMessage` | 세 Source Queue | 허용 | 허용 |
+| `sqs:ReceiveMessage`, `sqs:DeleteMessage` | 세 Source Queue | 없음 | 허용 |
+| `sagemaker:InvokeEndpoint` | classifier endpoint 하나(`arn:aws:sagemaker:ap-northeast-2:<account-id>:endpoint/guardbench-qwen3-4b-endpoint`) | 없음 | 허용 |
+| `ssmmessages:CreateControlChannel`, `CreateDataChannel`, `OpenControlChannel`, `OpenDataChannel` | ECS Exec | 허용 | 허용 |
 
-Queue URL을 직접 주입하므로 `sqs:GetQueueUrl`은 주지 않는다. DLQ에 애플리케이션이 직접 쓰거나 읽는 권한도 주지 않는다. AWS access key는 image, Task 환경변수와 GitHub 저장소에 두지 않는다. API가 `ReceiveMessage`·`InvokeEndpoint` 권한까지 갖는 점은 역할별 role로 나누지 않은 현재 구성의 결과이며 역할별 role 분리는 아래 보류 항목이다.
+Outbox Publisher는 API와 Worker에서 모두 실행되고 발행할 행을 가리지 않으므로 두 role 모두 세 Source Queue에 보낼 수 있어야 한다. Queue polling과 classifier 호출은 `guardbench.worker.enabled=true`일 때만 등록되는 Bean이 하므로 Worker role에만 권한이 있다.
+
+Queue URL을 직접 주입하므로 `sqs:GetQueueUrl`은 주지 않는다. DLQ에 애플리케이션이 직접 쓰거나 읽는 권한도 주지 않는다. AWS access key는 image, Task 환경변수와 GitHub 저장소에 두지 않는다.
 
 ## 관측성과 alarm
 
 현재 애플리케이션은 JSON logging과 custom CloudWatch metric을 내보내지 않는다. awslogs의 text log, AWS native metric과 log metric filter만 사용한다. ECS Container Insights는 Cluster에 켜져 있다.
 
-알림 alarm은 [`observability.tf`](https://github.com/haeinChoe/guardbench-iac/blob/487ff43bc09fbcba1874cf92762ebe8f9bbd0375/terraform/dev/observability.tf)에 있고 `guardbench-dev-ops` SNS Topic으로 보낸다. 이메일 subscription은 변수 `alarm_email`을 지정할 때만 만들어지며 수신자가 확인해야 한다.
+알림 alarm은 [`observability.tf`](https://github.com/haeinChoe/guardbench-iac/blob/7410bc4dead743616fe125cc243abdbd32bb4ccc/terraform/dev/observability.tf)에 있고 `guardbench-dev-ops` SNS Topic으로 보낸다. 이메일 subscription은 변수 `alarm_email`을 지정할 때만 만들어지며 수신자가 확인해야 한다.
 
 | 대상 | Alarm |
 | --- | --- |
@@ -330,7 +335,6 @@ classifier 요청·응답 형식과 `COMPLY`/`REFUSE` → `ALLOW`/`BLOCK` 변환
 
 ## 의도적으로 보류한 항목
 
-- API와 Worker의 역할별 Task Role 분리
 - 약 5초 같은 조기 재전달(nack 시 `ChangeMessageVisibility`)과 stale TestRun reconciler
 - Outbox 지수 backoff와 `PUBLISHED` 자동 정리
 - custom domain, ACM을 이용한 CloudFront-to-ALB HTTPS
