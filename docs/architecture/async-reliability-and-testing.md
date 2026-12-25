@@ -2,7 +2,7 @@
 
 > Status: DRAFT
 > Owner: Backend
-> Last reviewed: 2026-09-02
+> Last reviewed: 2026-12-25
 > Canonical source: GitHub
 > Related: [Issue #149](https://github.com/GuardBench/guardbench-backend/issues/149), [ADR 0005](../decisions/0005-async-test-run-execution-contract.md), [ADR 0008](../decisions/0008-async-testrun-persistence-contract.md), [성능 테스트 운영](../performance-testing.md)
 
@@ -31,6 +31,8 @@ SQS visibility timeout = 30s
 execution claim lease  = 45s
 DLQ maxReceiveCount    = 5
 ```
+
+현재 설정은 SQS visibility timeout 90s, execution claim lease 45s, DLQ `maxReceiveCount` 5이며 visibility timeout이 claim lease보다 길다.
 
 WorkItems DLQ로 이동한 두 메시지는 SQS에서 5회 수신되었지만 실제 Provider 호출은 2회까지만 확인되었다.
 
@@ -250,7 +252,7 @@ visibility timeout, claim lease, Provider timeout은 서로 독립적인 숫자�
 
 Backend와 IaC가 각각 유효한 설정을 갖더라도 조합이 잘못되면 시스템 race가 발생할 수 있다.
 
-예:
+예(장애 관측 당시 설정):
 
 ```text
 visibility timeout = 30s
@@ -273,6 +275,8 @@ visibility timeout
 + execution/commit margin
 + buffer
 ```
+
+현재 값은 visibility timeout 90s, claim lease 45s이며 [`application.yml`](../../src/main/resources/application.yml)의 `guardbench.sqs.polling.visibility-timeout-seconds`와 `ClaimProperties`의 기본값(`guardbench.claim.lease-seconds`)이다. `guardbench-iac`의 SQS 설정(`terraform/dev/sqs.tf`)은 claim lease 45s와 처리 buffer 15s를 두고 visibility timeout이 이 합보다 큰지 `check`로 검증한다.
 
 숫자 자체보다 이 관계를 계약으로 테스트하는 것이 중요하다.
 
