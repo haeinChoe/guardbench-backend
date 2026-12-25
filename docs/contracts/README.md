@@ -2,7 +2,7 @@
 
 > Status: APPROVED
 > Owner: Backend
-> Last reviewed: 2026-08-31
+> Last reviewed: 2026-12-25
 > Canonical source: GitHub
 > Origin: [GitHub Issue #49](https://github.com/GuardBench/guardbench-backend/issues/49)
 
@@ -44,12 +44,12 @@ ADR 0005의 재시도·timeout·lease 초기값이 실제 어떤 configuration k
 | SDK 최대 시도 | 3회 | SageMaker Runtime client configuration | Configuration key |
 | 최대 Application 실행 시도 | 3회 | `ExecuteTestRunService.MAX_EXECUTION_ATTEMPTS` | ⚠️ Java 상수 (미결정 사항 참고) |
 | 최대 Application resolution 시도 | 3회 | `ResolveTestRunService.MAX_RESOLUTION_ATTEMPTS` | ⚠️ Java 상수 (미결정 사항 참고) |
-| SQS visibility timeout | 30초 | `guardbench.sqs.polling.visibility-timeout-seconds` (`application.yml`) | Configuration key |
-| Execution/resolution claim lease | 45초 | `PostgresExecutionClaimAdapter.LEASE_SECONDS`, `PostgresResolutionClaimAdapter.LEASE_SECONDS` | ⚠️ Java 상수 (미결정 사항 참고) |
+| SQS visibility timeout | 90초 | `guardbench.sqs.polling.visibility-timeout-seconds` (`application.yml`). Queue 자체의 visibility timeout은 `guardbench-iac`가 같은 90초로 설정 | Configuration key |
+| Execution/resolution claim lease | 45초 | `ClaimProperties`의 `guardbench.claim.lease-seconds` (기본 45). `PostgresExecutionClaimAdapter`와 `PostgresResolutionClaimAdapter`가 같은 값을 사용 | Configuration key (기본 45초) |
 | DLQ `maxReceiveCount` | 5회 | SQS Queue RedrivePolicy (인프라 구성 범위, 통합 테스트에서만 5로 설정) | 인프라 구성 범위 |
-| 재전달 간격 | 약 5초 | 명시적 설정 없음. SQS Standard visibility timeout 만료 후 자연 재수신에 의존 | 명시적 보장 없음 |
+| 재전달 간격 | visibility timeout 만료 후 (현재 90초) | 명시적 설정 없음. nack에 `ChangeMessageVisibility`를 호출하지 않아 SQS Standard visibility timeout 만료 후 자연 재수신에 의존 | 명시적 보장 없음 |
 
-**미결정 사항**: ADR 0005는 위 초기 운영값을 "설정으로 분리한다"고 서술하지만, `MAX_EXECUTION_ATTEMPTS`, `MAX_RESOLUTION_ATTEMPTS`, claim lease 45초는 실제로 `application.yml` Configuration Property가 아닌 Java 상수로 구현되어 있다. `#49`의 Non-Goals가 새 초기 설정값 추가를 금지하므로 이 문서는 코드를 변경하지 않고 현재 상태만 기록한다. 설정 외부화 여부는 관련 Issue에서 별도로 결정한다.
+**미결정 사항**: ADR 0005는 위 초기 운영값을 "설정으로 분리한다"고 서술한다. claim lease 45초는 `ClaimProperties`(`guardbench.claim.lease-seconds`)로 외부화되어 있다. 그러나 `MAX_EXECUTION_ATTEMPTS`, `MAX_RESOLUTION_ATTEMPTS`는 여전히 `application.yml` Configuration Property가 아닌 Java 상수로 구현되어 있다. `#49`의 Non-Goals가 새 초기 설정값 추가를 금지하므로 이 문서는 코드를 변경하지 않고 현재 상태만 기록한다. 두 시도 횟수의 설정 외부화 여부는 관련 Issue에서 별도로 결정한다.
 
 ## 구현 시 적용 규칙
 
