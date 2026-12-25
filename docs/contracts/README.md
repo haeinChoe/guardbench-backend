@@ -41,7 +41,7 @@ ADR 0005의 재시도·timeout·lease 초기값이 실제 어떤 configuration k
 | --- | ---: | --- | --- |
 | Provider 호출 전체 timeout | 15초 | SageMaker classifier provider configuration | Configuration key |
 | SDK 개별 시도 timeout | 5초 | SageMaker Runtime client configuration | Configuration key |
-| SDK 최대 시도 | 3회 | SageMaker Runtime client configuration | Configuration key |
+| SDK 최대 시도 | 1회 (SDK 재시도 없음) | `guardbench.sagemaker.max-attempts` (`application.yml`). Provider 재시도는 Worker claim retry 한 계층에만 둠 | Configuration key |
 | 최대 Application 실행 시도 | 3회 | `ExecuteTestRunService.MAX_EXECUTION_ATTEMPTS` | ⚠️ Java 상수 (미결정 사항 참고) |
 | 최대 Application resolution 시도 | 3회 | `ResolveTestRunService.MAX_RESOLUTION_ATTEMPTS` | ⚠️ Java 상수 (미결정 사항 참고) |
 | SQS visibility timeout | 90초 | `guardbench.sqs.polling.visibility-timeout-seconds` (`application.yml`). Queue 자체의 visibility timeout은 `guardbench-iac`가 같은 90초로 설정 | Configuration key |
